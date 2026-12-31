@@ -559,6 +559,7 @@ final class LensEmulationEngine: @unchecked Sendable {
         return LensPreviewFrame(
             image: uiImage,
             resolvedFocusMeters: encodeResult.resolvedFocusMeters,
+            resolvedFocusMetersList: encodeResult.resolvedFocusMetersList,
             elapsedSeconds: CFAbsoluteTimeGetCurrent() - t0
         )
     }
@@ -566,6 +567,7 @@ final class LensEmulationEngine: @unchecked Sendable {
     struct LensTextureResult: @unchecked Sendable {
         let texture: MTLTexture
         let resolvedFocusMeters: Float
+        var resolvedFocusMetersList: [Float] = []
         let elapsedSeconds: Double
         /// 16-bit grayscale PNG of the refined depth the bokeh used (only when requested).
         var depthMapPNG: Data? = nil
@@ -585,7 +587,7 @@ final class LensEmulationEngine: @unchecked Sendable {
         stageHandler: (@Sendable (BokehRenderStage) -> Void)?,
         captureDepthMap: Bool = false,
         inpaintHiddenBackground: Bool = false
-    ) throws -> (texture: MTLTexture, resolvedFocusMeters: Float, depthMapPNG: Data?) {
+    ) throws -> (texture: MTLTexture, resolvedFocusMeters: Float, resolvedFocusMetersList: [Float], depthMapPNG: Data?) {
         try autoreleasepool {
             let width = sourceTexture.width
             let height = sourceTexture.height
@@ -667,7 +669,7 @@ final class LensEmulationEngine: @unchecked Sendable {
                 renderer.releaseCachedResources()
             }
             let depthPNG = try depthCapture.map { try Self.encodeDepthMapPNG(fromCoCDepth: $0) }
-            return (dstTex, encodeResult.resolvedFocusMeters, depthPNG)
+            return (dstTex, encodeResult.resolvedFocusMeters, encodeResult.resolvedFocusMetersList, depthPNG)
         }
     }
 
@@ -711,6 +713,7 @@ final class LensEmulationEngine: @unchecked Sendable {
         return LensTextureResult(
             texture: res.texture,
             resolvedFocusMeters: res.resolvedFocusMeters,
+            resolvedFocusMetersList: res.resolvedFocusMetersList,
             elapsedSeconds: CFAbsoluteTimeGetCurrent() - t0,
             depthMapPNG: res.depthMapPNG
         )
@@ -802,6 +805,7 @@ final class LensEmulationEngine: @unchecked Sendable {
         }
         var dstTex: MTLTexture?
         let resolvedFocusMeters: Float
+        let resolvedFocusMetersList: [Float]
         let depthMapPNG: Data?
         do {
             let renderOut = try renderBokehTexture(
@@ -820,6 +824,7 @@ final class LensEmulationEngine: @unchecked Sendable {
             )
             dstTex = renderOut.texture
             resolvedFocusMeters = renderOut.resolvedFocusMeters
+            resolvedFocusMetersList = renderOut.resolvedFocusMetersList
             depthMapPNG = renderOut.depthMapPNG
         }
         // Release 384 MB (48MP) source texture immediately before readback allocation.
@@ -863,6 +868,7 @@ final class LensEmulationEngine: @unchecked Sendable {
         return LensBufferResult(
             buffer: ImageBuffer(width: width, height: height, channels: 3, data: outData),
             resolvedFocusMeters: resolvedFocusMeters,
+            resolvedFocusMetersList: resolvedFocusMetersList,
             elapsedSeconds: CFAbsoluteTimeGetCurrent() - t0,
             depthMapPNG: depthMapPNG
         )

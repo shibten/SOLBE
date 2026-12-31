@@ -42,6 +42,7 @@ struct LensBufferResult: Sendable {
     /// Linear Display P3 Float32 RGB buffer (fed directly to `SpektrafilmCore` with `inputColorSpace = "Display P3"`, `inputCCTFDecoding = false`).
     let buffer: ImageBuffer
     let resolvedFocusMeters: Float
+    var resolvedFocusMetersList: [Float] = []
     let elapsedSeconds: Double
     /// 16-bit grayscale PNG of the refined depth the bokeh used (only when requested).
     var depthMapPNG: Data? = nil
@@ -51,5 +52,6 @@ struct LensBufferResult: Sendable {
 struct LensPreviewFrame: @unchecked Sendable {
     let image: UIImage
     let resolvedFocusMeters: Float
+    var resolvedFocusMetersList: [Float] = []
     let elapsedSeconds: Double
 }

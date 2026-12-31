@@ -14,6 +14,7 @@ internal struct LensStudioCanvasView: View {
     @State private var isHoldingOriginal: Bool = false
     @State private var reticlePulse: Bool = false
     @State private var isDraggingFocus: Bool = false
+    @State private var draggingFocusIndex: Int? = nil
     @State private var isPanningCanvas: Bool = false
     @State private var isPinching: Bool = false
     @State private var dragStartFocusUV: CGPoint = CGPoint(x: 0.5, y: 0.5)
@@ -58,44 +59,86 @@ internal struct LensStudioCanvasView: View {
                     .gesture(zoomPanOrFocusDragGesture(in: geo.size, fittedRect: fittedRect))
                     .simultaneousGesture(canvasHoldOriginalGesture)
                     .simultaneousGesture(
-                        SpatialTapGesture(count: 1)
-                            .onEnded { value in
-                                guard studioVM.draft.isActive, !studioVM.isPreparingDepth, !isDraggingFocus,
-                                      !isCanvasLongPressing, Date().timeIntervalSince(lastHoldEnded) > 0.35 else { return }
-                                if let uv = Self.screenPointToNormalizedUV(
-                                    point: value.location,
-                                    containerSize: geo.size,
-                                    fittedRect: fittedRect,
-                                    scale: scale,
-                                    offset: offset
-                                ) {
-                                    DarkroomHaptics.tick()
-                                    studioVM.setFocusPoint(uv)
-                                    triggerReticlePulse()
-                                }
-                            }
-                    )
-                    .simultaneousGesture(
                         TapGesture(count: 2)
                             .onEnded {
                                 if scale > 1.02 {
                                     resetZoomAndPan()
                                 }
                             }
+                            .exclusively(before: SpatialTapGesture(count: 1)
+                                .onEnded { value in
+                                    guard studioVM.draft.isActive, !studioVM.isPreparingDepth, !isDraggingFocus,
+                                          !isCanvasLongPressing, Date().timeIntervalSince(lastHoldEnded) > 0.35 else { return }
+                                    guard let uv = Self.screenPointToNormalizedUV(
+                                        point: value.location,
+                                        containerSize: geo.size,
+                                        fittedRect: fittedRect,
+                                        scale: scale,
+                                        offset: offset
+                                    ) else { return }
+
+                                    let canAdd = studioVM.draft.focusPoints.count < LensEmulationSettings.maxFocusPoints
+                                    if studioVM.isAddingFocusPoint && canAdd {
+                                        DarkroomHaptics.detent()
+                                        studioVM.addFocusPoint(at: uv)
+                                        triggerReticlePulse()
+                                        return
+                                    }
+                                    if studioVM.isAddingFocusPoint {
+                                        studioVM.isAddingFocusPoint = false
+                                        return
+                                    }
+
+                                    // If clicking an existing pin in multi-point mode, select it instead of moving the active pin.
+                                    if studioVM.draft.focusPoints.count > 1,
+                                       let hitIdx = nearestFocusPinIndex(
+                                           to: value.location,
+                                           containerSize: geo.size,
+                                           fittedRect: fittedRect,
+                                           hitRadius: 34.0
+                                       ),
+                                       hitIdx != studioVM.draft.clampedActiveFocusIndex {
+                                        DarkroomHaptics.tick()
+                                        studioVM.selectFocusPoint(at: hitIdx)
+                                        triggerReticlePulse()
+                                        return
+                                    }
+
+                                    DarkroomHaptics.tick()
+                                    studioVM.setFocusPoint(uv)
+                                    triggerReticlePulse()
+                                }
+                            )
                     )
 
-                // Focus Reticle Overlay
+                // Focus Reticle Overlay(s)
                 if studioVM.draft.isActive && !isShowingOriginal && !studioVM.isPreparingDepth {
-                    let pt = Self.normalizedUVToScreenPoint(
-                        uv: localDragFocusUV ?? studioVM.draft.focusPoint,
-                        containerSize: geo.size,
-                        fittedRect: fittedRect,
-                        scale: scale,
-                        offset: offset
-                    )
-                    focusReticle
+                    let pins = studioVM.draft.focusPoints
+                    let activeIdx = studioVM.draft.clampedActiveFocusIndex
+                    let showNumbers = pins.count > 1
+                    ForEach(Array(pins.enumerated()), id: \.element.id) { idx, pin in
+                        let isActivePin = (idx == activeIdx)
+                        let displayUV = (draggingFocusIndex == idx ? localDragFocusUV : nil) ?? pin.point
+                        let pt = Self.normalizedUVToScreenPoint(
+                            uv: displayUV,
+                            containerSize: geo.size,
+                            fittedRect: fittedRect,
+                            scale: scale,
+                            offset: offset
+                        )
+                        focusReticle(
+                            index: idx,
+                            isActive: isActivePin,
+                            isDragging: draggingFocusIndex == idx && isDraggingFocus,
+                            showNumber: showNumbers,
+                            dimmed: !isActivePin && studioVM.draft.focusCombineMode == .activeOnly,
+                            screenPoint: pt,
+                            containerSize: geo.size
+                        )
                         .position(pt)
                         .allowsHitTesting(false)
+                        .zIndex(isActivePin ? 2 : 1)
+                    }
                 }
 
                 // HUD Overlays
@@ -104,6 +147,12 @@ internal struct LensStudioCanvasView: View {
                         if isShowingOriginal {
                             DarkroomBadge(text: "Original", color: DarkroomTheme.accent)
                                 .padding(10)
+                        } else if studioVM.isAddingFocusPoint {
+                            DarkroomBadge(
+                                text: "Tap photo to place point \(studioVM.draft.focusPoints.count + 1)",
+                                color: DarkroomTheme.accent
+                            )
+                            .padding(10)
                         } else if let stage = studioVM.depthStage {
                             DarkroomStatusPill(text: stage == .preparing
                                 ? "Preview · \(studioVM.previewModel) · Preparing input…"
@@ -146,6 +195,7 @@ internal struct LensStudioCanvasView: View {
                             }
                             .buttonStyle(.plain)
                         }
+
                     }
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
@@ -154,16 +204,30 @@ internal struct LensStudioCanvasView: View {
         }
     }
 
-    private var focusReticle: some View {
-        let boxSize: CGFloat = (reticlePulse || isDraggingFocus) ? 42 : 34
+    private func focusReticle(
+        index: Int,
+        isActive: Bool,
+        isDragging: Bool,
+        showNumber: Bool,
+        dimmed: Bool,
+        screenPoint: CGPoint,
+        containerSize: CGSize
+    ) -> some View {
+        let baseSize: CGFloat = isActive ? 34 : 28
+        let boxSize: CGFloat = (isActive && (reticlePulse || isDragging)) ? 42 : baseSize
+        let strokeColor: Color = isActive
+            ? DarkroomTheme.accent
+            : DarkroomTheme.textPrimary.opacity(dimmed ? 0.45 : 0.80)
+        let badgeOffsetX: CGFloat = (screenPoint.x > containerSize.width - 28) ? -boxSize * 0.5 : boxSize * 0.5
+        let badgeOffsetY: CGFloat = (screenPoint.y < 28) ? boxSize * 0.5 : -boxSize * 0.5
+        let distOffsetY: CGFloat = (screenPoint.y < 58) ? 34 : -34
         return ZStack {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .strokeBorder(DarkroomTheme.accent, lineWidth: isDraggingFocus ? 1.7 : 1.4)
+                .strokeBorder(strokeColor, lineWidth: isDragging ? 1.7 : (isActive ? 1.4 : 1.0))
                 .frame(width: boxSize, height: boxSize)
                 .shadow(color: .black.opacity(0.65), radius: 2)
 
-            if isDraggingFocus {
-                // Fine precision crosshair hairlines while relative-dragging
+            if isDragging {
                 Rectangle()
                     .fill(DarkroomTheme.accent.opacity(0.75))
                     .frame(width: 14, height: 0.75)
@@ -171,7 +235,7 @@ internal struct LensStudioCanvasView: View {
                     .fill(DarkroomTheme.accent.opacity(0.75))
                     .frame(width: 0.75, height: 14)
 
-                if let dist = studioVM.resolvedFocusMeters {
+                if let dist = studioVM.effectiveFocusMeters(at: index) {
                     Text(String(format: "%.2f m", dist))
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
@@ -183,16 +247,64 @@ internal struct LensStudioCanvasView: View {
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
                                 .strokeBorder(DarkroomTheme.accent.opacity(0.7), lineWidth: 0.5)
                         )
-                        .offset(y: -32)
+                        .offset(y: distOffsetY)
                 }
             } else {
                 Circle()
-                    .fill(DarkroomTheme.accent)
-                    .frame(width: 4, height: 4)
+                    .fill(strokeColor)
+                    .frame(width: isActive ? 4 : 3, height: isActive ? 4 : 3)
+            }
+
+            if showNumber {
+                Text("\(index + 1)")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(isActive ? Color.black : DarkroomTheme.textPrimary)
+                    .frame(width: 14, height: 14)
+                    .background(
+                        isActive ? DarkroomTheme.accent : Color.black.opacity(0.78),
+                        in: RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .strokeBorder(
+                                isActive ? DarkroomTheme.accent : DarkroomTheme.textPrimary.opacity(0.45),
+                                lineWidth: 0.5
+                            )
+                    )
+                    .offset(x: badgeOffsetX, y: badgeOffsetY)
             }
         }
+        .opacity(dimmed ? 0.62 : 1.0)
         .animation(.spring(response: 0.20, dampingFraction: 0.72), value: reticlePulse)
-        .animation(.easeOut(duration: 0.14), value: isDraggingFocus)
+        .animation(.easeOut(duration: 0.14), value: isDragging)
+    }
+
+    private func nearestFocusPinIndex(
+        to screenPoint: CGPoint,
+        containerSize: CGSize,
+        fittedRect: CGRect,
+        hitRadius: CGFloat
+    ) -> Int? {
+        let activeIdx = studioVM.draft.clampedActiveFocusIndex
+        var bestIdx: Int?
+        var bestDist = hitRadius
+        for (idx, pin) in studioVM.draft.focusPoints.enumerated() {
+            let pt = Self.normalizedUVToScreenPoint(
+                uv: pin.point,
+                containerSize: containerSize,
+                fittedRect: fittedRect,
+                scale: scale,
+                offset: offset
+            )
+            let d = hypot(screenPoint.x - pt.x, screenPoint.y - pt.y)
+            guard d <= hitRadius else { continue }
+            if bestIdx == nil || d < bestDist - 0.5 || (abs(d - bestDist) <= 0.5 && idx == activeIdx) {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+        return bestIdx
     }
 
     /// Press-and-hold on the canvas shows the original image; taps, focus drags, pans and pinches do not.
@@ -290,6 +402,8 @@ internal struct LensStudioCanvasView: View {
                 isPinching = true
                 if isDraggingFocus {
                     isDraggingFocus = false
+                    draggingFocusIndex = nil
+                    localDragFocusUV = nil
                 }
                 scale = min(max(lastScale * value.magnification, 1.0), 6.0)
             }
@@ -306,21 +420,19 @@ internal struct LensStudioCanvasView: View {
                 guard !isPinching else { return }
 
                 if !isDraggingFocus && !isPanningCanvas {
-                    let reticlePt = Self.normalizedUVToScreenPoint(
-                        uv: studioVM.draft.focusPoint,
-                        containerSize: size,
-                        fittedRect: fittedRect,
-                        scale: scale,
-                        offset: offset
-                    )
-                    let distToReticle = hypot(
-                        value.startLocation.x - reticlePt.x,
-                        value.startLocation.y - reticlePt.y
-                    )
-                    let hitRadius: CGFloat = (scale <= 1.02) ? 68.0 : 48.0
-                    if studioVM.draft.isActive && !studioVM.isPreparingDepth && distToReticle <= hitRadius {
+                    let multi = studioVM.draft.focusPoints.count > 1
+                    let hitRadius: CGFloat = (scale <= 1.02) ? (multi ? 44.0 : 68.0) : 44.0
+                    if studioVM.draft.isActive, !studioVM.isPreparingDepth, !studioVM.isAddingFocusPoint,
+                       let hitIdx = nearestFocusPinIndex(
+                           to: value.startLocation,
+                           containerSize: size,
+                           fittedRect: fittedRect,
+                           hitRadius: hitRadius
+                       ) {
                         isDraggingFocus = true
-                        dragStartFocusUV = localDragFocusUV ?? studioVM.draft.focusPoint
+                        draggingFocusIndex = hitIdx
+                        dragStartFocusUV = studioVM.draft.focusPoints[hitIdx].point
+                        localDragFocusUV = dragStartFocusUV
                         DarkroomHaptics.tick()
                     } else if scale > 1.0 {
                         isPanningCanvas = true
@@ -351,10 +463,15 @@ internal struct LensStudioCanvasView: View {
             }
             .onEnded { _ in
                 if isDraggingFocus {
+                    let dragIdx = draggingFocusIndex ?? studioVM.draft.clampedActiveFocusIndex
+                    let fallbackUV = studioVM.draft.focusPoints.indices.contains(dragIdx)
+                        ? studioVM.draft.focusPoints[dragIdx].point
+                        : studioVM.draft.focusPoint
+                    let finalUV = localDragFocusUV ?? fallbackUV
                     isDraggingFocus = false
-                    let finalUV = localDragFocusUV ?? studioVM.draft.focusPoint
+                    draggingFocusIndex = nil
                     localDragFocusUV = nil
-                    studioVM.setFocusPoint(finalUV)
+                    studioVM.setFocusPoint(finalUV, at: dragIdx)
                     DarkroomHaptics.tick()
                 }
                 if isPanningCanvas {

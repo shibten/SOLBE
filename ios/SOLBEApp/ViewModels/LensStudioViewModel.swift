@@ -54,6 +54,8 @@ final class LensStudioViewModel {
     }
     var isRendering: Bool = false
     var resolvedFocusMeters: Float?
+    var resolvedFocusMetersList: [Float] = []
+    var isAddingFocusPoint: Bool = false
     var timingLabel: String?
     var errorMessage: String?
 
@@ -263,6 +265,8 @@ final class LensStudioViewModel {
             renderedImage = nil
             timingLabel = nil
             resolvedFocusMeters = nil
+            resolvedFocusMetersList = []
+            isAddingFocusPoint = false
             isRendering = false
         }
         depthStage = !needsDepthModel && currentDepthTexture == nil ? .preparing : nil
@@ -284,7 +288,112 @@ final class LensStudioViewModel {
     }
 
     func setFocusPoint(_ uv: CGPoint) {
-        draft.focusPoint = CGPoint(
+        draft.focusPoint = Self.clampedUV(uv)
+    }
+
+    func setFocusPoint(_ uv: CGPoint, at index: Int) {
+        guard draft.focusPoints.indices.contains(index) else { return }
+        var updated = draft
+        updated.activeFocusIndex = index
+        updated.focusPoints[index].point = Self.clampedUV(uv)
+        draft = updated
+    }
+
+    func addFocusPoint(at uv: CGPoint) {
+        guard draft.focusPoints.count < LensEmulationSettings.maxFocusPoints else {
+            isAddingFocusPoint = false
+            return
+        }
+        var updated = draft
+        let clamped = Self.clampedUV(uv)
+        updated.focusPoints.append(FocusPin(point: clamped))
+        updated.activeFocusIndex = updated.focusPoints.count - 1
+        if updated.focusPoints.count == 2 {
+            updated.focusCombineMode = .splitFocus
+        }
+        isAddingFocusPoint = false
+        resolvedFocusMeters = nil
+        draft = updated
+    }
+
+    func selectFocusPoint(at index: Int) {
+        guard draft.focusPoints.indices.contains(index) else { return }
+        isAddingFocusPoint = false
+        guard draft.activeFocusIndex != index else { return }
+        if index < resolvedFocusMetersList.count {
+            let v = resolvedFocusMetersList[index]
+            resolvedFocusMeters = (v.isFinite && v > 0.01) ? v : nil
+        } else {
+            resolvedFocusMeters = nil
+        }
+        draft.activeFocusIndex = index
+    }
+
+    func removeFocusPoint(at index: Int) {
+        guard draft.focusPoints.count > 1, draft.focusPoints.indices.contains(index) else { return }
+        var updated = draft
+        updated.focusPoints.remove(at: index)
+        if updated.activeFocusIndex >= updated.focusPoints.count {
+            updated.activeFocusIndex = updated.focusPoints.count - 1
+        } else if index < updated.activeFocusIndex {
+            updated.activeFocusIndex -= 1
+        }
+        if index < resolvedFocusMetersList.count {
+            resolvedFocusMetersList.remove(at: index)
+        }
+        let newActive = updated.activeFocusIndex
+        if newActive < resolvedFocusMetersList.count {
+            let v = resolvedFocusMetersList[newActive]
+            resolvedFocusMeters = (v.isFinite && v > 0.01) ? v : nil
+        } else {
+            resolvedFocusMeters = nil
+        }
+        draft = updated
+    }
+
+    func updateActiveFocusShift(_ shift: Double) {
+        let idx = draft.clampedActiveFocusIndex
+        guard draft.focusPoints.indices.contains(idx) else { return }
+        let clamped = min(max(shift, -1.0), 1.0)
+        draft.focusPoints[idx].distanceShift = abs(clamped) < 0.005 ? 0.0 : clamped
+    }
+
+    func updateActiveFocusBlurScale(_ scale: Double) {
+        let idx = draft.clampedActiveFocusIndex
+        guard draft.focusPoints.indices.contains(idx) else { return }
+        let clamped = min(max(scale, 0.25), 2.0)
+        draft.focusPoints[idx].blurScale = clamped
+    }
+
+    func setFocusCombineMode(_ mode: FocusCombineMode) {
+        guard draft.focusCombineMode != mode else { return }
+        draft.focusCombineMode = mode
+    }
+
+    func resetFocusPoints() {
+        isAddingFocusPoint = false
+        resolvedFocusMeters = nil
+        resolvedFocusMetersList = []
+        var updated = draft
+        updated.resetFocusPoints()
+        draft = updated
+    }
+
+    func effectiveFocusMeters(at index: Int) -> Float? {
+        if index < resolvedFocusMetersList.count {
+            let v = resolvedFocusMetersList[index]
+            if v.isFinite && v > 0.01 { return v }
+            return nil
+        }
+        if draft.focusPoints.count == 1, index == 0,
+           let primary = resolvedFocusMeters, primary.isFinite && primary > 0.01 {
+            return primary
+        }
+        return nil
+    }
+
+    private static func clampedUV(_ uv: CGPoint) -> CGPoint {
+        CGPoint(
             x: min(max(uv.x, 0.01), 0.99),
             y: min(max(uv.y, 0.01), 0.99)
         )
@@ -341,13 +450,22 @@ final class LensStudioViewModel {
             activePreviewWork?.cancel()
             renderedImage = nil
             resolvedFocusMeters = nil
+            resolvedFocusMetersList = []
+            isAddingFocusPoint = false
             timingLabel = nil
             isRendering = false
             return
         }
         if oldValue.renderKey != newValue.renderKey {
-            let immediate = (oldValue.selectedLensID != newValue.selectedLensID)
-                || oldValue.focusPoint != newValue.focusPoint
+            let isSplitBoth = (oldValue.focusPoints.count > 1)
+                && (newValue.focusPoints.count > 1)
+                && (oldValue.focusCombineMode == .splitFocus)
+                && (newValue.focusCombineMode == .splitFocus)
+            let activeChanged = !isSplitBoth && (oldValue.activeFocusIndex != newValue.activeFocusIndex)
+            let geometryChanged = (oldValue.focusPoints.map(\.point) != newValue.focusPoints.map(\.point))
+                || activeChanged
+                || (oldValue.focusCombineMode != newValue.focusCombineMode)
+            let immediate = (oldValue.selectedLensID != newValue.selectedLensID) || geometryChanged
             scheduleRender(immediate: immediate)
         }
     }
@@ -472,12 +590,24 @@ final class LensStudioViewModel {
 
     private func applyFrame(_ frame: LensPreviewFrame) {
         renderedImage = frame.image
-        if frame.resolvedFocusMeters.isFinite && frame.resolvedFocusMeters > 0.01 {
+        if !frame.resolvedFocusMetersList.isEmpty {
+            resolvedFocusMetersList = frame.resolvedFocusMetersList
+        }
+        let activeIdx = draft.clampedActiveFocusIndex
+        if activeIdx < resolvedFocusMetersList.count {
+            let v = resolvedFocusMetersList[activeIdx]
+            resolvedFocusMeters = (v.isFinite && v > 0.01) ? v : nil
+        } else if frame.resolvedFocusMeters.isFinite && frame.resolvedFocusMeters > 0.01 {
             resolvedFocusMeters = frame.resolvedFocusMeters
         }
         let ms = Int((frame.elapsedSeconds * 1000.0).rounded())
+        let count = draft.focusPoints.count
         if let dist = resolvedFocusMeters {
-            timingLabel = String(format: "%d ms · %.2f m", ms, dist)
+            if count > 1 && draft.focusCombineMode == .splitFocus {
+                timingLabel = String(format: "%d ms · %d pts · %.2f m", ms, count, dist)
+            } else {
+                timingLabel = String(format: "%d ms · %.2f m", ms, dist)
+            }
         } else {
             timingLabel = "\(ms) ms"
         }

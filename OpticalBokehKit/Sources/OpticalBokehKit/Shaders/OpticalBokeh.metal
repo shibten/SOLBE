@@ -61,6 +61,17 @@ struct BokehUniforms {
     float  bgMipMaxLevel;           // Highest valid mip level of half-res `bgMipTex`
 
     uint   depthRefineFlags;        // kDepthRefine* bits (0 = standard RGB-guided refinement)
+    uint   focusPointCount;         // 1..4 active focus points
+    uint   focusCombineMode;        // 0 = active point only, 1 = split focus (all points sharp)
+    uint   activeFocusIndex;        // 0..<focusPointCount
+
+    float2 focusUV0;
+    float2 focusUV1;
+    float2 focusUV2;
+    float2 focusUV3;
+
+    float4 focusDistanceScale;      // per-point distance multiplier (>= 0.05)
+    float4 focusBlurScale;          // per-point CoC multiplier (0.25..2.0)
 };
 
 // `depthRefineFlags` bits.
@@ -275,26 +286,17 @@ inline float psfHalfExtentMM(
 }
 
 // ============================================================================
-// Kernel 1A: Resolve Focus Plane Distance (3x3 median over ~5x5 depth texels at focusUV)
+// Kernel 1A: Resolve Focus Plane Distance (3x3 median over ~5x5 depth texels per focus point)
+// Layout: outFocusMeters[0] = active/primary effective distance, [1..4] = per-point effective distances.
 // ============================================================================
-kernel void resolveFocusDistance(
-    texture2d<float, access::sample> depthTex [[texture(0)]],
-    constant BokehUniforms& u                 [[buffer(0)]],
-    device float* outFocusMeters              [[buffer(1)]],
-    uint tid                                  [[thread_position_in_grid]]
-) {
-    if (tid != 0) return;
-    if (u.focusMode == 0) {
-        outFocusMeters[0] = max(u.focusDistanceMeters, 0.05f);
-        return;
-    }
+inline float sampleFocusDepthMedian(texture2d<float, access::sample> depthTex, float2 targetUV) {
     constexpr sampler nearestClamp(coord::normalized, address::clamp_to_edge, filter::nearest);
     float2 texel = 1.0f / float2(max(depthTex.get_width(), 1u), max(depthTex.get_height(), 1u));
     float vals[9];
     int idx = 0;
     for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
-            float2 uv = clamp(u.focusUV + float2(dx, dy) * (texel * 1.5f), float2(0.0f), float2(1.0f));
+            float2 uv = clamp(targetUV + float2(dx, dy) * (texel * 1.5f), float2(0.0f), float2(1.0f));
             vals[idx++] = max(depthTex.sample(nearestClamp, uv).r, 0.05f);
         }
     }
@@ -308,7 +310,45 @@ kernel void resolveFocusDistance(
         vals[i] = vals[minIdx];
         vals[minIdx] = tmp;
     }
-    outFocusMeters[0] = vals[4];
+    return vals[4];
+}
+
+kernel void resolveFocusDistance(
+    texture2d<float, access::sample> depthTex [[texture(0)]],
+    constant BokehUniforms& u                 [[buffer(0)]],
+    device float* outFocusMeters              [[buffer(1)]],
+    uint tid                                  [[thread_position_in_grid]]
+) {
+    if (tid != 0) return;
+    if (u.focusMode == 0) {
+        float d = max(u.focusDistanceMeters, 0.05f);
+        outFocusMeters[0] = d;
+        outFocusMeters[1] = d;
+        outFocusMeters[2] = d;
+        outFocusMeters[3] = d;
+        outFocusMeters[4] = d;
+        return;
+    }
+    uint count = clamp(u.focusPointCount, 1u, 4u);
+    float2 uvs[4] = {
+        (u.focusPointCount == 0u) ? u.focusUV : u.focusUV0,
+        u.focusUV1,
+        u.focusUV2,
+        u.focusUV3
+    };
+    float firstEff = 1.0f;
+    for (uint k = 0u; k < 4u; ++k) {
+        if (k < count) {
+            float rawD = sampleFocusDepthMedian(depthTex, uvs[k]);
+            float effD = max(rawD * max(u.focusDistanceScale[k], 0.05f), 0.05f);
+            outFocusMeters[1u + k] = effD;
+            if (k == 0u) firstEff = effD;
+        } else {
+            outFocusMeters[1u + k] = firstEff;
+        }
+    }
+    uint activeIdx = (u.focusCombineMode == 1u && count > 1u) ? 0u : min(u.activeFocusIndex, count - 1u);
+    outFocusMeters[0] = outFocusMeters[1u + activeIdx];
 }
 
 // ============================================================================
@@ -328,7 +368,9 @@ kernel void bakeActiveFramePSFMetadata(
     uint totalSlices = u.numDefocus * u.numField;
     if (sliceIdx >= totalSlices) return;
 
-    float focusM = max(focusMetersBuf[0], 0.05f);
+    float focusM = (u.focusCombineMode == 1u && u.focusPointCount > 1u)
+        ? max(focusMetersBuf[1u], 0.05f)
+        : max(focusMetersBuf[0], 0.05f);
     float scaleK = clamp(u.focalLengthMM / max(u.sourceFocalLengthMM, 10.0f), 0.25f, 6.0f);
     float effFocusM = focusM * scaleK;
     uint foc0, foc1;
@@ -367,7 +409,9 @@ kernel void bakeActiveFramePSFAtlas(
     uint totalSlices = u.numDefocus * u.numField;
     if (gid.x >= activeAtlas.get_width() || gid.y >= activeAtlas.get_height() || gid.z >= totalSlices) return;
 
-    float focusM = max(focusMetersBuf[0], 0.05f);
+    float focusM = (u.focusCombineMode == 1u && u.focusPointCount > 1u)
+        ? max(focusMetersBuf[1u], 0.05f)
+        : max(focusMetersBuf[0], 0.05f);
     float scaleK = clamp(u.focalLengthMM / max(u.sourceFocalLengthMM, 10.0f), 0.25f, 6.0f);
     float effFocusM = focusM * scaleK;
     uint foc0, foc1;
@@ -530,9 +574,50 @@ inline float rawSignedCoCMM(float depthM, float focusM, constant BokehUniforms& 
 
 // Signed physical CoC (mm) of a refined depth: thin-lens CoC, source lens blur removed in quadrature,
 // in-focus deadzone. Identical to the tail of the refinement kernels (used by the refinement-off path).
-inline float refinedCoCMM(float depthM, float focusM, constant BokehUniforms& u) {
-    float cocMM = rawSignedCoCMM(depthM, focusM, u);
-    float rPhone35 = estimateSourceBlurMM(depthM, focusM, u);
+struct EffectiveFocusSample {
+    float focusM;
+    float blurScale;
+    float rawCoC;
+};
+
+inline EffectiveFocusSample resolveEffectiveFocus(
+    float depthM,
+    constant BokehUniforms& u,
+    constant float* focusMetersBuf
+) {
+    uint count = clamp(u.focusPointCount, 1u, 4u);
+    uint activeIdx = min(u.activeFocusIndex, count - 1u);
+    if (u.focusCombineMode == 0u || count <= 1u) {
+        float fm = max(focusMetersBuf[0], 0.05f);
+        float bs = clamp(u.focusBlurScale[activeIdx], 0.25f, 2.0f);
+        return EffectiveFocusSample{ fm, bs, rawSignedCoCMM(depthM, fm, u) * bs };
+    }
+    float bestFM = max(focusMetersBuf[1u], 0.05f);
+    float bestBS = clamp(u.focusBlurScale[0], 0.25f, 2.0f);
+    float bestCoC = rawSignedCoCMM(depthM, bestFM, u) * bestBS;
+    float bestAbs = abs(bestCoC);
+    for (uint k = 1u; k < count; ++k) {
+        float fm = max(focusMetersBuf[1u + k], 0.05f);
+        float bs = clamp(u.focusBlurScale[k], 0.25f, 2.0f);
+        float c = rawSignedCoCMM(depthM, fm, u) * bs;
+        float ac = abs(c);
+        if (ac < bestAbs) {
+            bestAbs = ac;
+            bestFM = fm;
+            bestBS = bs;
+            bestCoC = c;
+        }
+    }
+    return EffectiveFocusSample{ bestFM, bestBS, bestCoC };
+}
+
+inline float finalizeRefinedCoCMM(
+    float depthM,
+    EffectiveFocusSample ef,
+    constant BokehUniforms& u
+) {
+    float cocMM = ef.rawCoC;
+    float rPhone35 = estimateSourceBlurMM(depthM, ef.focusM, u) * ef.blurScale;
     if (rPhone35 > 0.0f) {
         float c2 = cocMM * cocMM - rPhone35 * rPhone35;
         cocMM = (c2 > 0.0f) ? copysign(sqrt(c2), cocMM) : 0.0f;
@@ -645,8 +730,8 @@ kernel void computeRefinedDepthAndCoC(
     float fallbackD = sDepth[cRow];
 
     if ((u.depthRefineFlags & kDepthRefineOff) != 0u) {
-        float focusOff = max(focusMetersBuf[0], 0.05f);
-        cocDepthTex.write(half4(half(refinedCoCMM(fallbackD, focusOff, u)), half(fallbackD), 0.0h, 1.0h), gid);
+        EffectiveFocusSample efOff = resolveEffectiveFocus(fallbackD, u, focusMetersBuf);
+        cocDepthTex.write(half4(half(finalizeRefinedCoCMM(fallbackD, efOff, u)), half(fallbackD), 0.0h, 1.0h), gid);
         return;
     }
 
@@ -691,103 +776,91 @@ kernel void computeRefinedDepthAndCoC(
     }
 
     // Strictly scoped CoC-space phantom-depth elimination across detached foreground silhouettes:
-    float outerMinD = minD;
-    float outerMaxD = maxD;
-    float cocSpan5 = rawSignedCoCMM(maxD, focusM, u) - rawSignedCoCMM(minD, focusM, u);
-    const int2 kOuter[12] = {
-        int2(-4, 0), int2(4, 0), int2(0, -4), int2(0, 4),
-        int2(-3, -3), int2(3, -3), int2(-3, 3), int2(3, 3),
-        int2(-7, 0), int2(7, 0), int2(0, -7), int2(0, 7)
-    };
-    if (cocSpan5 > 0.12f) {
-        for (int oi = 0; oi < 12; ++oi) {
-            int2 op = clamp(int2(gid) + kOuter[oi], int2(0), maxCoord);
-            float od = max(coarseDepthTex.read(uint2(op)).r, 0.05f);
-            outerMinD = min(outerMinD, od);
-            outerMaxD = max(outerMaxD, od);
-        }
-    }
-    float cocNear = rawSignedCoCMM(outerMinD, focusM, u);
-    float cocFar  = rawSignedCoCMM(outerMaxD, focusM, u);
-    if (cocNear < -0.10f && cocFar > -0.02f && (cocFar - cocNear) > 0.35f) {
-        float invNear = 1.0f / outerMinD;
-        float invFar  = 1.0f / outerMaxD;
-        float invMid  = 1.0f / depthM;
-        float gapHi = mix(invFar, invNear, 0.74f);
-        float gapLo = mix(invFar, invNear, 0.08f);
-        if (invMid < gapHi && invMid > gapLo) {
-            float nearInvCut = mix(invFar, invNear, 0.68f);
-            float farInvCut  = mix(invFar, invNear, 0.25f);
-            float nearAff = 0.0f, nearInvSum = 0.0f;
-            float farAff  = 0.0f, farInvSum  = 0.0f;
-            float farLumSum = 0.0f, farCount = 0.0f;
-            for (int i = 0; i < 25; ++i) {
-                float d = float(dArr[i]);
-                float invD = 1.0f / d;
-                float d2 = float(dist2Arr[i]);
-                float aff = exp(-d2 * 0.14f);
-                if (invD >= nearInvCut) {
-                    nearAff += aff;
-                    nearInvSum += invD * aff;
-                } else if (invD <= farInvCut) {
-                    farAff += aff;
-                    farInvSum += invD * aff;
-                    farLumSum += float(lumArr[i]);
-                    farCount += 1.0f;
-                }
+    // Run single-plane phantom snap only when focusing on a single plane; in Split Focus mode,
+    // per-pixel CoC resolves against the nearest active focus plane so silhouettes do not shift by active chip.
+    if (u.focusCombineMode == 0u || u.focusPointCount <= 1u) {
+        float outerMinD = minD;
+        float outerMaxD = maxD;
+        float cocSpan5 = rawSignedCoCMM(maxD, focusM, u) - rawSignedCoCMM(minD, focusM, u);
+        const int2 kOuter[12] = {
+            int2(-4, 0), int2(4, 0), int2(0, -4), int2(0, 4),
+            int2(-3, -3), int2(3, -3), int2(-3, 3), int2(3, 3),
+            int2(-7, 0), int2(7, 0), int2(0, -7), int2(0, 7)
+        };
+        if (cocSpan5 > 0.12f) {
+            for (int oi = 0; oi < 12; ++oi) {
+                int2 op = clamp(int2(gid) + kOuter[oi], int2(0), maxCoord);
+                float od = max(coarseDepthTex.read(uint2(op)).r, 0.05f);
+                outerMinD = min(outerMinD, od);
+                outerMaxD = max(outerMaxD, od);
             }
-            if (nearAff <= 1e-6f || farAff <= 1e-6f) {
-                for (int oi = 0; oi < 12; ++oi) {
-                    int2 op = clamp(int2(gid) + kOuter[oi], int2(0), maxCoord);
-                    float d = max(coarseDepthTex.read(uint2(op)).r, 0.05f);
+        }
+        float cocNear = rawSignedCoCMM(outerMinD, focusM, u);
+        float cocFar  = rawSignedCoCMM(outerMaxD, focusM, u);
+        if (cocNear < -0.10f && cocFar > -0.02f && (cocFar - cocNear) > 0.35f) {
+            float invNear = 1.0f / outerMinD;
+            float invFar  = 1.0f / outerMaxD;
+            float invMid  = 1.0f / depthM;
+            float gapHi = mix(invFar, invNear, 0.74f);
+            float gapLo = mix(invFar, invNear, 0.08f);
+            if (invMid < gapHi && invMid > gapLo) {
+                float nearInvCut = mix(invFar, invNear, 0.68f);
+                float farInvCut  = mix(invFar, invNear, 0.25f);
+                float nearAff = 0.0f, nearInvSum = 0.0f;
+                float farAff  = 0.0f, farInvSum  = 0.0f;
+                float farLumSum = 0.0f, farCount = 0.0f;
+                for (int i = 0; i < 25; ++i) {
+                    float d = float(dArr[i]);
                     float invD = 1.0f / d;
-                    float3 cp = max(float3(srcLinearTex.read(uint2(op)).rgb), float3(0.0f));
-                    float4 diff = edgeDescriptor(cp) - d0;
-                    float aff = exp(-dot(diff, diff) * 0.14f);
+                    float d2 = float(dist2Arr[i]);
+                    float aff = exp(-d2 * 0.14f);
                     if (invD >= nearInvCut) {
                         nearAff += aff;
                         nearInvSum += invD * aff;
                     } else if (invD <= farInvCut) {
                         farAff += aff;
                         farInvSum += invD * aff;
-                        farLumSum += dot(cp, kP3Luma);
+                        farLumSum += float(lumArr[i]);
                         farCount += 1.0f;
                     }
                 }
+                if (nearAff <= 1e-6f || farAff <= 1e-6f) {
+                    for (int oi = 0; oi < 12; ++oi) {
+                        int2 op = clamp(int2(gid) + kOuter[oi], int2(0), maxCoord);
+                        float d = max(coarseDepthTex.read(uint2(op)).r, 0.05f);
+                        float invD = 1.0f / d;
+                        float3 cp = max(float3(srcLinearTex.read(uint2(op)).rgb), float3(0.0f));
+                        float4 diff = edgeDescriptor(cp) - d0;
+                        float aff = exp(-dot(diff, diff) * 0.14f);
+                        if (invD >= nearInvCut) {
+                            nearAff += aff;
+                            nearInvSum += invD * aff;
+                        } else if (invD <= farInvCut) {
+                            farAff += aff;
+                            farInvSum += invD * aff;
+                            farLumSum += dot(cp, kP3Luma);
+                            farCount += 1.0f;
+                        }
+                    }
+                }
+                if (nearAff > 1e-6f && farAff > 1e-6f && farCount > 0.0f) {
+                    float dNear = nearAff / max(nearInvSum, 1e-6f);
+                    float dFar  = farAff  / max(farInvSum, 1e-6f);
+                    float farMeanLum = farLumSum / farCount;
+                    float nearBias = (lum0 < farMeanLum * 0.72f) ? 1.65f : 1.0f;
+                    depthM = (nearAff * nearBias >= farAff) ? dNear : dFar;
+                }
             }
-            if (nearAff > 1e-6f && farAff > 1e-6f && farCount > 0.0f) {
-                float dNear = nearAff / max(nearInvSum, 1e-6f);
-                float dFar  = farAff  / max(farInvSum, 1e-6f);
-                float farMeanLum = farLumSum / farCount;
-                float nearBias = (lum0 < farMeanLum * 0.72f) ? 1.65f : 1.0f;
-                depthM = (nearAff * nearBias >= farAff) ? dNear : dFar;
-            }
+        }
+
+        if (cocNear < -0.10f && cocFar > -0.02f && (cocFar - cocNear) > 0.35f
+            && rawSignedCoCMM(depthM, focusM, u) > mix(cocNear, cocFar, 0.5f)) {
+            depthM = max(depthM, min(outerMaxD, focusM));
         }
     }
 
-    if (cocNear < -0.10f && cocFar > -0.02f && (cocFar - cocNear) > 0.35f
-        && rawSignedCoCMM(depthM, focusM, u) > mix(cocNear, cocFar, 0.5f)) {
-        depthM = max(depthM, min(outerMaxD, focusM));
-    }
-
-    float cocMM = rawSignedCoCMM(depthM, focusM, u);
-
-    // Feature #2: Subtract source camera lens's existing physical blur in quadrature
-    float rPhone35 = estimateSourceBlurMM(depthM, focusM, u);
-    if (rPhone35 > 0.0f) {
-        float c2 = cocMM * cocMM - rPhone35 * rPhone35;
-        cocMM = (c2 > 0.0f) ? copysign(sqrt(c2), cocMM) : 0.0f;
-    }
-
-    float absCoC = abs(cocMM);
-    float dz = max(u.inFocusDeadzoneMM, 0.0f);
-    if (absCoC <= dz) {
-        cocMM = 0.0f;
-    } else {
-        float excess = absCoC - dz;
-        float recover = smoothstep(0.0f, max(dz * 4.0f, 0.045f), excess);
-        cocMM = copysign(min(excess + dz * recover, u.maxCoCRadiusMM), cocMM);
-    }
+    EffectiveFocusSample ef = resolveEffectiveFocus(depthM, u, focusMetersBuf);
+    float cocMM = finalizeRefinedCoCMM(depthM, ef, u);
 
     cocDepthTex.write(half4(half(cocMM), half(depthM), half(0.0h), half(1.0h)), gid);
 }
@@ -860,7 +933,6 @@ kernel void buildTileCoCExtents(
 
     uint2 base = tid * 16u;
     uint2 end = min(base + 16u, u.imageSize);
-    float focusM = max(focusMetersBuf[0], 0.05f);
 
     // Conservative max field height among the 4 tile corners so corner coma PSF extent is never underestimated
     float2 imgF = float2(u.imageSize);
@@ -890,7 +962,7 @@ kernel void buildTileCoCExtents(
                 if (u.isUltraMode != 0) {
                     // Ultra silhouette coverage uses full simulated optical CoC (r_sim, un-subtracted)
                     // so tile search radius always reaches the full semi-transparent foreground veil.
-                    float rawSim = max(rawSignedCoCMM(max(cd.y, 0.05f), focusM, u), -u.maxCoCRadiusMM);
+                    float rawSim = max(resolveEffectiveFocus(max(cd.y, 0.05f), u, focusMetersBuf).rawCoC, -u.maxCoCRadiusMM);
                     cocForExt = min(cd.x, rawSim);
                 }
                 minCoC = min(minCoC, cd.x);
@@ -1853,7 +1925,8 @@ kernel void computeUltraRefinedDepthAndCoC(
     float fallbackD = sDepth[cRow];
 
     if ((u.depthRefineFlags & kDepthRefineOff) != 0u) {
-        cocDepthTex.write(half4(half(refinedCoCMM(fallbackD, focusM, u)), half(fallbackD), 0.0h, 1.0h), gid);
+        EffectiveFocusSample efOff = resolveEffectiveFocus(fallbackD, u, focusMetersBuf);
+        cocDepthTex.write(half4(half(finalizeRefinedCoCMM(fallbackD, efOff, u)), half(fallbackD), 0.0h, 1.0h), gid);
         return;
     }
 
@@ -2040,7 +2113,8 @@ kernel void computeUltraRefinedDepthAndCoC(
     float cocNear = rawSignedCoCMM(outerMinD, focusM, u);
     float cocFar  = rawSignedCoCMM(outerMaxD, focusM, u);
     float cocRawP = rawSignedCoCMM(depthM, focusM, u);
-    bool hasDetachedJump = (cocNear < -0.055f)
+    bool hasDetachedJump = (u.focusCombineMode == 0u || u.focusPointCount <= 1u)
+        && (cocNear < -0.055f)
         && (((cocFar - cocNear) > 0.20f)
             || ((cocFar - cocNear) > 0.12f && outerMaxD > outerMinD * 1.28f))
         && ((cocFar > -0.02f) || (outerMaxD > outerMinD * 1.28f));
@@ -2136,28 +2210,15 @@ kernel void computeUltraRefinedDepthAndCoC(
     // behind focus. Otherwise it is classified as a sharp, opaque near-focus occluder and draws a
     // 1-2 px line through the foreground's blur (the guard above leaves the last part of the gap
     // next to the far side untouched).
-    if (cocNear < -0.055f && cocFar > -0.02f
+    if ((u.focusCombineMode == 0u || u.focusPointCount <= 1u)
+        && cocNear < -0.055f && cocFar > -0.02f
         && (((cocFar - cocNear) > 0.20f) || ((cocFar - cocNear) > 0.12f && outerMaxD > outerMinD * 1.28f))
         && rawSignedCoCMM(depthM, focusM, u) > mix(cocNear, cocFar, 0.5f)) {
         depthM = max(depthM, min(outerMaxD, focusM));
     }
 
-    float cocMM = rawSignedCoCMM(depthM, focusM, u);
-    float rPhone35 = estimateSourceBlurMM(depthM, focusM, u);
-    if (rPhone35 > 0.0f) {
-        float c2 = cocMM * cocMM - rPhone35 * rPhone35;
-        cocMM = (c2 > 0.0f) ? copysign(sqrt(c2), cocMM) : 0.0f;
-    }
-
-    float absCoC = abs(cocMM);
-    float dz = max(u.inFocusDeadzoneMM, 0.0f);
-    if (absCoC <= dz) {
-        cocMM = 0.0f;
-    } else {
-        float excess = absCoC - dz;
-        float recover = smoothstep(0.0f, max(dz * 4.0f, 0.045f), excess);
-        cocMM = copysign(min(excess + dz * recover, u.maxCoCRadiusMM), cocMM);
-    }
+    EffectiveFocusSample ef = resolveEffectiveFocus(depthM, u, focusMetersBuf);
+    float cocMM = finalizeRefinedCoCMM(depthM, ef, u);
     // Option B1: sub-pixel foreground blur (< 1.0 px) is optically in-focus; classify it on
     // the background side so it goes through clean-background hollowing/LaMa instead of FG bin 0.
     if (hasSourceBlurBoundary(u) && cocMM < 0.0f && (-cocMM * u.pxPerMM) < 1.0f) {
@@ -5318,7 +5379,8 @@ kernel void extractBgSpecularHighlights(
     float bgCoc = cd.x;
     if (bgCoc < 0.045f) return;
     float bgDepth = 1.0f / max(cd.y, 0.01f);
-    float focusM = max(focusMetersBuf[0], 0.05f);
+    EffectiveFocusSample ef = resolveEffectiveFocus(bgDepth, u, focusMetersBuf);
+    float focusM = ef.focusM;
     float rSrcPx = estimateSourceBlurMM(bgDepth, focusM, u) * u.pxPerMM;
 
     float4 sp = specParams[0];
@@ -5377,7 +5439,7 @@ kernel void extractBgSpecularHighlights(
     float th;
     findAxisBracket(fieldAxis, u.numField, fieldNorm, h0, h1, th);
     float cocScatterBound = (u.subtractSourceLensBlur == 1u)
-        ? clamp(rawSignedCoCMM(bgDepth, focusM, u), bgCoc, u.maxCoCRadiusMM)
+        ? clamp(ef.rawCoC, bgCoc, u.maxCoCRadiusMM)
         : bgCoc;
     float rPsfPx = clamp(max(psfHalfExtentMM(defocusAxis, activeHalfExtents, u, h0, h1, th, cocScatterBound) * u.pxPerMM,
                              rSrcPx + 2.0f),
@@ -5420,7 +5482,8 @@ kernel void extractFgSpecularHighlights(
     float fgCoc = cd.x;
     if (fgCoc > -0.045f) return;
     float fgDepth = max(cd.y, 0.05f);
-    float focusM = max(focusMetersBuf[0], 0.05f);
+    EffectiveFocusSample ef = resolveEffectiveFocus(fgDepth, u, focusMetersBuf);
+    float focusM = ef.focusM;
     float rSrcPx = estimateSourceBlurMM(fgDepth, focusM, u) * u.pxPerMM;
 
     float4 sp = specParams[0];
@@ -5463,7 +5526,7 @@ kernel void extractFgSpecularHighlights(
     uint idx = atomic_fetch_add_explicit(&specCount[0], 1u, memory_order_relaxed);
     if (idx >= kMaxSpecularEntries) return;
 
-    float rawSim = rawSignedCoCMM(fgDepth, focusM, u);
+    float rawSim = ef.rawCoC;
     float cSim = min(fgCoc, clamp(rawSim, -u.maxCoCRadiusMM, 0.0f));
     float cBall = (layeredCoC != 0u) ? fgCoc : cSim;
 
@@ -5918,7 +5981,7 @@ kernel void ntInput(texture2d<half, access::read> src [[texture(0)]],
                     texture2d<half, access::read> depth [[texture(1)]],
                     constant BokehUniforms& u [[buffer(0)]], device NTCell* cells [[buffer(1)]],
                       constant uint2& grid [[buffer(4)]],
-                    constant float& focus [[buffer(2)]], constant float4& cfg [[buffer(3)]],
+                    constant float* focusMetersBuf [[buffer(2)]], constant float4& cfg [[buffer(3)]],
                     uint2 p [[thread_position_in_grid]]) {
     uint pitch = grid.x;
     uint2 size = (u.imageSize + pitch - 1) / pitch;
@@ -5935,6 +5998,8 @@ kernel void ntInput(texture2d<half, access::read> src [[texture(0)]],
         }
     cd /= float(pitch * pitch);
     cd.y = 1 / max(cd.y, 0.01f);
+    EffectiveFocusSample ef = resolveEffectiveFocus(cd.y, u, focusMetersBuf);
+    float focus = ef.focusM;
     float signedRadius = cfg.x * (1.0f / max(focus, 0.05f) - 1.0f / max(cd.y, 0.05f)) / float(pitch);
     float r = abs(signedRadius);
     float2 axis = cfg.yz;
@@ -5958,7 +6023,7 @@ kernel void ntInput(texture2d<half, access::read> src [[texture(0)]],
     c.x = float4(sum / float(pitch * pitch), cd.x * units);
     c.optics = optics;
     c.y.w = cd.x;
-    c.penalty = float4(noise * (0.12f * 0.88623f / float(pitch * pitch / 2)), clamp(rawSignedCoCMM(cd.y, focus, u), -u.maxCoCRadiusMM, u.maxCoCRadiusMM));
+    c.penalty = float4(noise * (0.12f * 0.88623f / float(pitch * pitch / 2)), clamp(ef.rawCoC, -u.maxCoCRadiusMM, u.maxCoCRadiusMM));
     // Only background sources fade in. Foreground visibility uses a different coverage than the scatter grid.
     float px = signedRadius * pitch * (5040.0f / length(float2(u.imageSize)));
     // Keep a support margin beyond the 8..12 px handoff for the two fits.

@@ -63,10 +63,41 @@ public enum FocusTarget: Sendable, Equatable {
     case normalizedPoint(CGPoint)
 }
 
+/// How multiple focus points combine when rendering bokeh.
+public enum FocusCombineMode: Int, Sendable, Equatable, CaseIterable, Encodable {
+    /// Only the active focus point determines the sharp focal plane (quick rack-focus comparison).
+    case activeOnly = 0
+    /// All placed focus points stay sharp simultaneously (each pixel uses the nearest focus plane in CoC space).
+    case splitFocus = 1
+}
+
+/// A single focus point with per-point plane shift and defocus scale.
+public struct MultiFocusPoint: Sendable, Equatable {
+    /// Normalized image coordinate `(x, y)` in `[0, 1] x [0, 1]` where `(0, 0)` is top-left.
+    public var uv: CGPoint
+    /// Fine focus plane shift in half-stop distance units `[-1, 1]` (`effectiveMeters = rawMeters * pow(2, shift * 0.5)`).
+    public var distanceShift: Float
+    /// Per-point defocus/CoC multiplier in `[0.25, 2.0]` (`1.0` = physical lens aperture, lower = deeper sharpness).
+    public var blurScale: Float
+
+    public init(uv: CGPoint, distanceShift: Float = 0.0, blurScale: Float = 1.0) {
+        self.uv = uv
+        self.distanceShift = distanceShift
+        self.blurScale = blurScale
+    }
+}
+
 /// Runtime parameters for lens and bokeh simulation.
 public struct BokehParameters: Sendable, Equatable {
     /// Where the simulated lens is focused.
     public var focus: FocusTarget
+
+    /// Optional multi-point focus configuration (up to 4 points). When empty, `focus` is used as a single point.
+    public var multiFocusPoints: [MultiFocusPoint] = []
+    /// Index of the active/primary focus point within `multiFocusPoints`.
+    public var activeFocusIndex: Int = 0
+    /// Whether only the active point or all placed points remain sharp.
+    public var focusCombineMode: FocusCombineMode = .activeOnly
 
     /// Working aperture f-number (automatically clamped to `>= lensPack.maxFNumber`).
     public var fNumber: Float

@@ -24,6 +24,7 @@ extension LensStudioView {
                         lensStripSection
 
                         if studioVM.draft.isActive {
+                            focusPointsSection
                             apertureSection
                             opticalCharacterSection
                         } else {
@@ -276,7 +277,7 @@ extension LensStudioView {
                     DarkroomHaptics.tick()
                     showModelImporter = true
                 } label: {
-                    Label("Import from Files…", systemImage: "square.and.arrow.down")
+                    Label("Import from Finder…", systemImage: "square.and.arrow.down")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(DarkroomTheme.accent)
                 }
@@ -296,7 +297,7 @@ extension LensStudioView {
             }
             Button("Cancel", role: .cancel) { pendingDeletion = nil }
         } message: { item in
-            Text("\(item.detail) (\(Self.sizeFormatter.string(fromByteCount: item.bytes))) will be removed from this iPhone. You can import it again from Files.")
+            Text("\(item.detail) (\(Self.sizeFormatter.string(fromByteCount: item.bytes))) will be removed from this Mac. You can import it again from Finder.")
         }
     }
 
@@ -357,7 +358,7 @@ extension LensStudioView {
         if studioVM.needsLensData || missingSome || studioVM.isImportingDepthModel {
             HStack(spacing: 8) {
                 if studioVM.needsLensData {
-                    Text("No lens data. Import lenspacks_hc3.aar from Files.")
+                    Text("No lens data. Import lenspacks_hc3.aar from Finder.")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(DarkroomTheme.textMuted)
                         .lineLimit(2)
@@ -424,6 +425,187 @@ extension LensStudioView {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Focus Points
+
+    private var focusPointsSection: some View {
+        let pins = studioVM.draft.focusPoints
+        let activeIdx = studioVM.draft.clampedActiveFocusIndex
+        let activePin = studioVM.draft.activeFocusPin
+        let canAdd = pins.count < LensEmulationSettings.maxFocusPoints
+        let activeMeters = studioVM.effectiveFocusMeters(at: activeIdx)
+        let activeUnit = activeMeters.map { String(format: "· %.2f m", $0) } ?? ""
+
+        return DarkroomSection(
+            title: "Focus Points",
+            isModified: studioVM.draft.isFocusModified,
+            onReset: { studioVM.resetFocusPoints() }
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                if pins.count > 1 {
+                    DarkroomSegmentedPicker(
+                        options: [
+                            (FocusCombineMode.splitFocus, "Split Focus"),
+                            (FocusCombineMode.activeOnly, "Active Only")
+                        ],
+                        selection: Binding(
+                            get: { studioVM.draft.focusCombineMode },
+                            set: { studioVM.setFocusCombineMode($0) }
+                        )
+                    )
+                }
+
+                // Numbered point selector chips + Add Point control
+                HStack(spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(pins.enumerated()), id: \.element.id) { idx, _ in
+                                focusPointChip(
+                                    index: idx,
+                                    isSelected: idx == activeIdx,
+                                    meters: studioVM.effectiveFocusMeters(at: idx),
+                                    canRemove: pins.count > 1
+                                )
+                            }
+                        }
+                    }
+                    if canAdd {
+                        Button {
+                            DarkroomHaptics.tick()
+                            studioVM.isAddingFocusPoint.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: studioVM.isAddingFocusPoint ? "xmark" : "plus")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                Text(studioVM.isAddingFocusPoint ? "Cancel" : "Add")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .foregroundStyle(studioVM.isAddingFocusPoint ? Color.black : DarkroomTheme.accent)
+                            .background(
+                                studioVM.isAddingFocusPoint ? DarkroomTheme.accent : DarkroomTheme.accentMuted,
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(DarkroomTheme.accent.opacity(0.65), lineWidth: 0.6)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .disabled(studioVM.isPreparingDepth)
+                    }
+                }
+
+                if studioVM.isAddingFocusPoint {
+                    Text("Tap anywhere on the photo to place point \(pins.count + 1).")
+                        .font(DarkroomFont.note)
+                        .foregroundStyle(DarkroomTheme.accent)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if pins.count > 1 {
+                        Text("Point \(activeIdx + 1) Adjustments")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .tracking(0.6)
+                            .textCase(.uppercase)
+                            .foregroundStyle(DarkroomTheme.textMuted)
+                    }
+
+                    DarkroomSlider(
+                        title: "Focus Shift",
+                        value: Binding(
+                            get: { activePin.distanceShift },
+                            set: { studioVM.updateActiveFocusShift($0) }
+                        ),
+                        range: -1.0...1.0,
+                        defaultValue: 0.0,
+                        format: "%+.2f",
+                        unit: activeUnit
+                    )
+
+                    DarkroomSlider(
+                        title: "Focus Blur",
+                        value: Binding(
+                            get: { activePin.blurScale },
+                            set: { studioVM.updateActiveFocusBlurScale($0) }
+                        ),
+                        range: 0.25...2.0,
+                        defaultValue: 1.0,
+                        format: "%.2f",
+                        unit: "×"
+                    )
+                }
+                .disabled(studioVM.isPreparingDepth)
+            }
+        }
+    }
+
+    private func focusPointChip(
+        index: Int,
+        isSelected: Bool,
+        meters: Float?,
+        canRemove: Bool
+    ) -> some View {
+        let label = meters.map { String(format: "%.2fm", $0) } ?? "—"
+        return HStack(spacing: 4) {
+            Button {
+                DarkroomHaptics.tick()
+                studioVM.selectFocusPoint(at: index)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("\(index + 1)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? Color.black : DarkroomTheme.textPrimary)
+                        .frame(width: 15, height: 15)
+                        .background(
+                            isSelected ? DarkroomTheme.accent : DarkroomTheme.elevated,
+                            in: RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        )
+                    Text(label)
+                        .font(.system(size: 10.5, weight: isSelected ? .semibold : .regular, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? DarkroomTheme.textPrimary : DarkroomTheme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .padding(.leading, 4)
+                .padding(.trailing, canRemove && isSelected ? 2 : 7)
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+
+            if canRemove && isSelected {
+                Button {
+                    DarkroomHaptics.tick()
+                    studioVM.removeFocusPoint(at: index)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(DarkroomTheme.textSecondary)
+                        .padding(.trailing, 6)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove focus point \(index + 1)")
+            }
+        }
+        .background(
+            isSelected ? DarkroomTheme.elevated : DarkroomTheme.card,
+            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(
+                    isSelected ? DarkroomTheme.accent.opacity(0.75) : DarkroomTheme.border,
+                    lineWidth: isSelected ? 0.9 : 0.6
+                )
+        )
     }
 
     // MARK: - Aperture & Focus

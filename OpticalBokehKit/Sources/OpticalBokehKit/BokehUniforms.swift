@@ -63,6 +63,17 @@ internal struct BokehUniforms {
 
     /// `kDepthRefine*` bits in the shader: 1 = off (bilinear), 2 = texel-centred JBU, 4 = ramp snapping.
     var depthRefineFlags: UInt32 = 0
+    var focusPointCount: UInt32 = 1
+    var focusCombineMode: UInt32 = 0
+    var activeFocusIndex: UInt32 = 0
+
+    var focusUV0: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    var focusUV1: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    var focusUV2: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    var focusUV3: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+
+    var focusDistanceScale: SIMD4<Float> = SIMD4<Float>(repeating: 1.0)
+    var focusBlurScale: SIMD4<Float> = SIMD4<Float>(repeating: 1.0)
 }
 
 /// GPU-side progress of one `encode`, reported as each stage actually STARTS on the GPU
@@ -100,6 +111,7 @@ public struct BgSeedCommandBufferTiming: Sendable {
 /// or concurrent preview/export encodes.
 public final class BokehEncodeResult: @unchecked Sendable {
     private let focusMetersBuffer: MTLBuffer
+    private let focusPointCount: Int
 
     /// The command buffer to encode any follow-up work into, then commit and wait on. It is the caller's
     /// buffer unless `allowsCommandBufferSplitting` let the renderer commit it part-way and continue in new
@@ -115,8 +127,9 @@ public final class BokehEncodeResult: @unchecked Sendable {
     /// Per-command-buffer GPU timings recorded by `prepareBgSeedBand` (in submission order).
     public internal(set) var bgSeedCommandBufferTimings: [BgSeedCommandBufferTiming] = []
 
-    internal init(focusMetersBuffer: MTLBuffer, commandBuffer: MTLCommandBuffer) {
+    internal init(focusMetersBuffer: MTLBuffer, focusPointCount: Int = 1, commandBuffer: MTLCommandBuffer) {
         self.focusMetersBuffer = focusMetersBuffer
+        self.focusPointCount = max(1, min(focusPointCount, 4))
         self.commandBuffer = commandBuffer
     }
 
@@ -125,6 +138,15 @@ public final class BokehEncodeResult: @unchecked Sendable {
     public var resolvedFocusMeters: Float {
         let v = focusMetersBuffer.contents().assumingMemoryBound(to: Float.self).pointee
         return (v.isFinite && v > 0.01) ? v : 1.0
+    }
+
+    /// Effective metric focus distance (in meters) for each focus point slot `[0 ..< focusPointCount]`.
+    public var resolvedFocusMetersList: [Float] {
+        let ptr = focusMetersBuffer.contents().assumingMemoryBound(to: Float.self)
+        return (0..<focusPointCount).map { idx in
+            let v = ptr[1 + idx]
+            return (v.isFinite && v > 0.01) ? v : 1.0
+        }
     }
 }
 

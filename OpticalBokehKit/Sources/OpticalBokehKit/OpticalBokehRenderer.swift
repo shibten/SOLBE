@@ -279,14 +279,14 @@ public final class OpticalBokehRenderer: @unchecked Sendable {
     }
 
     private static func loadMetalLibrary(device: MTLDevice) throws -> MTLLibrary {
-        if let lib = try? device.makeDefaultLibrary(bundle: Bundle.module) {
+        if let lib = try? device.makeDefaultLibrary(bundle: Bundle.appResources) {
             return lib
         }
-        guard let metalURL = Bundle.module.url(
+        guard let metalURL = Bundle.appResources.url(
             forResource: "OpticalBokeh",
             withExtension: "metal",
             subdirectory: "Shaders"
-        ) ?? Bundle.module.url(forResource: "OpticalBokeh", withExtension: "metal") else {
+        ) ?? Bundle.appResources.url(forResource: "OpticalBokeh", withExtension: "metal") else {
             throw BokehError.shaderLibraryCompilationFailed("OpticalBokeh.metal not found in module bundle")
         }
         let source = try String(contentsOf: metalURL, encoding: .utf8)
@@ -502,13 +502,20 @@ public final class OpticalBokehRenderer: @unchecked Sendable {
         let (work, encodeEpoch) = try acquireResources(for: resKey)
 
         guard let focusMetersBuffer = device.makeBuffer(
-            length: MemoryLayout<Float>.stride,
+            length: 8 * MemoryLayout<Float>.stride,
             options: .storageModeShared
         ) else {
             throw BokehError.textureAllocationFailed("OpticalBokeh.FocusMetersBuffer")
         }
-        focusMetersBuffer.contents().assumingMemoryBound(to: Float.self).pointee = 1.0
-        let encodeResult = BokehEncodeResult(focusMetersBuffer: focusMetersBuffer, commandBuffer: commandBuffer)
+        let focusPtr = focusMetersBuffer.contents().assumingMemoryBound(to: Float.self)
+        for i in 0..<8 { focusPtr[i] = 1.0 }
+        let clampedMultiPoints = Array(parameters.multiFocusPoints.prefix(4))
+        let multiPointCount = clampedMultiPoints.isEmpty ? 1 : clampedMultiPoints.count
+        let encodeResult = BokehEncodeResult(
+            focusMetersBuffer: focusMetersBuffer,
+            focusPointCount: multiPointCount,
+            commandBuffer: commandBuffer
+        )
 
         defer {
             if isLayered && allowsCommandBufferSplitting {
@@ -578,15 +585,40 @@ public final class OpticalBokehRenderer: @unchecked Sendable {
         let focusMode: UInt32
         let focusUV: SIMD2<Float>
         let focusDist: Float
-        switch parameters.focus {
-        case .distanceMeters(let m):
-            focusMode = 0
-            focusUV = SIMD2<Float>(0.5, 0.5)
-            focusDist = max(m, 0.05)
-        case .normalizedPoint(let pt):
+        let activeFocusIdx: Int
+        var focusUVs: [SIMD2<Float>] = Array(repeating: SIMD2<Float>(0.5, 0.5), count: 4)
+        var focusDistanceScale = SIMD4<Float>(repeating: 1.0)
+        var focusBlurScale = SIMD4<Float>(repeating: 1.0)
+
+        if !clampedMultiPoints.isEmpty {
             focusMode = 1
-            focusUV = SIMD2<Float>(Float(pt.x), Float(pt.y))
             focusDist = 1.0
+            activeFocusIdx = min(max(parameters.activeFocusIndex, 0), clampedMultiPoints.count - 1)
+            for (idx, mp) in clampedMultiPoints.enumerated() {
+                let u = mp.uv.x.isFinite ? Float(min(max(mp.uv.x, 0.0), 1.0)) : 0.5
+                let v = mp.uv.y.isFinite ? Float(min(max(mp.uv.y, 0.0), 1.0)) : 0.5
+                focusUVs[idx] = SIMD2<Float>(u, v)
+                let shift = mp.distanceShift.isFinite ? min(max(mp.distanceShift, -1.0), 1.0) : 0.0
+                focusDistanceScale[idx] = pow(2.0, shift * 0.5)
+                let blur = mp.blurScale.isFinite ? min(max(mp.blurScale, 0.25), 2.0) : 1.0
+                focusBlurScale[idx] = blur
+            }
+            focusUV = focusUVs[activeFocusIdx]
+        } else {
+            activeFocusIdx = 0
+            switch parameters.focus {
+            case .distanceMeters(let m):
+                focusMode = 0
+                focusUV = SIMD2<Float>(0.5, 0.5)
+                focusDist = max(m, 0.05)
+            case .normalizedPoint(let pt):
+                focusMode = 1
+                let u = pt.x.isFinite ? Float(min(max(pt.x, 0.0), 1.0)) : 0.5
+                let v = pt.y.isFinite ? Float(min(max(pt.y, 0.0), 1.0)) : 0.5
+                focusUV = SIMD2<Float>(u, v)
+                focusUVs[0] = focusUV
+                focusDist = 1.0
+            }
         }
 
         let tint = lensPack.transmissionRGBP3
@@ -637,6 +669,15 @@ public final class OpticalBokehRenderer: @unchecked Sendable {
             bgMipMaxLevel: Float(max(work.bgMipTex.mipmapLevelCount - 1, 0))
         )
         uniforms.depthRefineFlags = debugDepthRefineFlagsOverride ?? Self.depthRefineFlags(for: parameters.depthRefinement)
+        uniforms.focusPointCount = UInt32(multiPointCount)
+        uniforms.focusCombineMode = UInt32(parameters.focusCombineMode.rawValue)
+        uniforms.activeFocusIndex = UInt32(activeFocusIdx)
+        uniforms.focusUV0 = focusUVs[0]
+        uniforms.focusUV1 = focusUVs[1]
+        uniforms.focusUV2 = focusUVs[2]
+        uniforms.focusUV3 = focusUVs[3]
+        uniforms.focusDistanceScale = focusDistanceScale
+        uniforms.focusBlurScale = focusBlurScale
 
         let progressEvent: MTLSharedEvent? = (stageHandler != nil) ? device.makeSharedEvent() : nil
         var progressValue: UInt64 = 0
