@@ -279,14 +279,14 @@ public final class OpticalBokehRenderer: @unchecked Sendable {
     }
 
     private static func loadMetalLibrary(device: MTLDevice) throws -> MTLLibrary {
-        if let lib = try? device.makeDefaultLibrary(bundle: Bundle.appResources) {
+        if let lib = try? device.makeDefaultLibrary(bundle: Bundle.module) {
             return lib
         }
-        guard let metalURL = Bundle.appResources.url(
+        guard let metalURL = Bundle.module.url(
             forResource: "OpticalBokeh",
             withExtension: "metal",
             subdirectory: "Shaders"
-        ) ?? Bundle.appResources.url(forResource: "OpticalBokeh", withExtension: "metal") else {
+        ) ?? Bundle.module.url(forResource: "OpticalBokeh", withExtension: "metal") else {
             throw BokehError.shaderLibraryCompilationFailed("OpticalBokeh.metal not found in module bundle")
         }
         let source = try String(contentsOf: metalURL, encoding: .utf8)
