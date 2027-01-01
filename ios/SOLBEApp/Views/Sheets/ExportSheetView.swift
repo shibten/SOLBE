@@ -15,6 +15,7 @@ struct ExportSheetView: View {
     @State private var shareURLs: [URL] = []
     @State private var showShareSheet = false
     @State private var showLastExport = false
+    @State private var permissionDenied = false
     @State private var exportError: String?
     @State private var estimatedBytes: Int64?
     @State private var isEstimatingSize = false
@@ -159,8 +160,13 @@ struct ExportSheetView: View {
             BenchmarkSheetView(viewModel: viewModel)
         }
         .sheet(isPresented: $showShareSheet) {
-            if !shareURLs.isEmpty {
-                ShareSheet(activityItems: shareURLs) {
+            if let pending = viewModel.pendingSave {
+                ShareSheet(activityItems: pending.shareItems) { completed in
+                    if completed { viewModel.discardPendingSave() }
+                    else { exportError = saveFailure }
+                }
+            } else if !shareURLs.isEmpty {
+                ShareSheet(activityItems: shareURLs) { _ in
                     // Export shares only: the temporary export files are no longer needed.
                     for url in shareURLs {
                         try? FileManager.default.removeItem(at: url)
@@ -173,7 +179,17 @@ struct ExportSheetView: View {
             get: { exportError != nil },
             set: { if !$0 { exportError = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            if viewModel.pendingSave != nil {
+                Button("Retry Save") { viewModel.beginExport { await runSaveToPhotos(retry: true) } }
+                Button("Share") { showShareSheet = true }
+                Button("Discard", role: .destructive) { viewModel.discardPendingSave() }
+            } else {
+                if permissionDenied {
+                    Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                    Button("Share") { viewModel.beginExport { await runShareExport() } }
+                }
+                Button("OK", role: .cancel) {}
+            }
         } message: {
             Text(exportError ?? "")
         }
@@ -625,7 +641,14 @@ struct ExportSheetView: View {
 
     // MARK: - Actions
 
-    private func runSaveToPhotos() async {
+    private var saveFailure: String {
+        viewModel.pendingSave?.photoSaved == true
+            ? String(localized: "Photo saved. Only the depth map failed.")
+            : String(localized: "Could not save to Photos.")
+    }
+
+    private func runSaveToPhotos(retry: Bool = false) async {
+        permissionDenied = false
         do {
             try await viewModel.exportAndSaveToPhotos(
                 format: selectedFormat,
@@ -633,18 +656,21 @@ struct ExportSheetView: View {
                 quality: quality,
                 autoDownscaleHighRes: autoDownscaleHighRes,
                 memorySafetyEnabled: memorySafetyEnabled,
-                includeDepthMap: viewModel.lensSettings.isActive && includeDepthMap
+                includeDepthMap: viewModel.lensSettings.isActive && includeDepthMap,
+                retry: retry
             )
             DarkroomHaptics.detent()
             dismiss()
         } catch {
+            if case ImageExporterError.photoLibraryPermissionDenied = error { permissionDenied = true }
             if !(error is CancellationError) {
-                exportError = EditorViewModel.userMessage(for: error)
+                exportError = viewModel.pendingSave == nil ? EditorViewModel.userMessage(for: error) : saveFailure
             }
         }
     }
 
     private func runShareExport() async {
+        permissionDenied = false
         do {
             let urls = try await viewModel.exportToTemporaryFile(
                 format: selectedFormat,

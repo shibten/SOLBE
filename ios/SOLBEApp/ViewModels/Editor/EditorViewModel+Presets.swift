@@ -39,7 +39,7 @@ extension EditorViewModel {
                   let print = ProfileRepository.shared.profileIfPresent(named: preset.look.print), print.isPrinting,
                   (try? preset.look.apply(to: RuntimePhotoParams(film: film, print: print), film: film, print: print)) != nil
             else { return nil }
-            return preset
+            return preset.replacingLook(with: preset.look.currentOptions)
         }
         savedPresets = LookPreset.ordered(loaded, ids: UserDefaults.standard.stringArray(forKey: "presetOrder") ?? [])
         saveOrder()

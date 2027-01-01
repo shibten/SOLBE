@@ -79,6 +79,23 @@ final class MetalParityTests: XCTestCase {
         }
     }
 
+    func testLimitedCouplers() async throws {
+        let metal = MetalSimulationBackend.shared
+        try XCTSkipIf(!metal.isMetalAvailable)
+        let image = makeGradientImage(width: 64, height: 64)
+        for stock in ["kodak_portra_400", "fujifilm_velvia_100"] {
+            var p = try ParamsBuilder.createParams(filmProfile: stock)
+            p.io.scanFilm = true
+            p.camera.autoExposure = false
+            p.filmRender.grain.active = false
+            p.filmRender.dirCouplers.amount = 2
+            p.filmRender.dirCouplers.inhibitionInterlayer = 2
+            let cpu = try await SimulationPipeline(params: p).simulate(image: image, params: p)
+            let gpu = try await metal.simulate(image: image, params: p)
+            XCTAssertLessThan(compareBuffers(gpu.image, cpu.image).maxAbs, 5e-3)
+        }
+    }
+
     func testMetalScanFilmAndSpatialEffectsParity() async throws {
         let metal = MetalSimulationBackend.shared
         try XCTSkipIf(!metal.isMetalAvailable, "Metal device unavailable")

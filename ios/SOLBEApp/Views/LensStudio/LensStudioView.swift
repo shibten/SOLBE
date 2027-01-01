@@ -9,7 +9,6 @@ struct LensStudioView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State internal var studioVM: LensStudioViewModel
-    @State internal var showOpticalCharacter = false
     @State internal var showModelImporter = false
     @State internal var pendingDeletion: LensStudioViewModel.InstalledItem?
     /// "Imported Data" starts folded each time Lens Studio opens.

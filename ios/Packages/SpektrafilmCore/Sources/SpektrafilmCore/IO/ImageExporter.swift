@@ -315,10 +315,15 @@ public enum ImageExporter {
         try data.write(to: url, options: .atomic)
     }
 
-    public static func saveToPhotoLibrary(
-        data: Data,
-        format: ExportFormat
-    ) async throws {
+    #if canImport(Photos)
+    static func checkPermission(_ status: PHAuthorizationStatus) throws {
+        guard status == .authorized || status == .limited else {
+            throw ImageExporterError.photoLibraryPermissionDenied
+        }
+    }
+    #endif
+
+    public static func requestAddPermission() async throws {
         #if canImport(Photos)
         let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         let resolvedStatus: PHAuthorizationStatus
@@ -328,9 +333,18 @@ public enum ImageExporter {
             resolvedStatus = status
         }
 
-        guard resolvedStatus == .authorized || resolvedStatus == .limited else {
-            throw ImageExporterError.photoLibraryPermissionDenied
-        }
+        try checkPermission(resolvedStatus)
+        #else
+        throw ImageExporterError.photoLibraryUnavailable
+        #endif
+    }
+
+    public static func saveToPhotoLibrary(
+        data: Data,
+        format: ExportFormat
+    ) async throws {
+        #if canImport(Photos)
+        try await requestAddPermission()
 
         // `PHPhotosError.operationInterrupted` (3301) is transient (e.g. the Photos service was interrupted
         // under memory pressure right after a heavy export): retry a few times before giving up.
@@ -569,5 +583,52 @@ public enum ImageExporter {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
         return formatter.string(from: date)
+    }
+}
+
+public struct PendingPhotoSave: Sendable {
+    private struct Item: Sendable {
+        let url: URL
+        let format: ExportFormat
+        let fallback: Data?
+
+        init(_ data: Data, _ format: ExportFormat, _ url: URL) {
+            self.url = url
+            self.format = format
+            do {
+                try data.write(to: url, options: .atomic)
+                fallback = nil
+            } catch {
+                fallback = data
+            }
+        }
+    }
+
+    private var items: [Item]
+    public private(set) var photoSaved = false
+    public var shareItems: [Any] { items.map { item -> Any in
+        if let data = item.fallback { return data }
+        return item.url
+    } }
+
+    public init(data: Data, format: ExportFormat, depth: Data?, url: URL) {
+        items = [Item(data, format, url)]
+        if let depth {
+            items.append(Item(depth, .png16, url.deletingPathExtension().appendingPathExtension("depth.png")))
+        }
+    }
+
+    public func discard() {
+        for item in items where item.fallback == nil { try? FileManager.default.removeItem(at: item.url) }
+    }
+
+    public mutating func save(using write: @Sendable (Data, ExportFormat) async throws -> Void) async throws {
+        while let item = items.first {
+            let data = try item.fallback ?? Data(contentsOf: item.url, options: .mappedIfSafe)
+            try await write(data, item.format)
+            photoSaved = true
+            if item.fallback == nil { try? FileManager.default.removeItem(at: item.url) }
+            items.removeFirst()
+        }
     }
 }

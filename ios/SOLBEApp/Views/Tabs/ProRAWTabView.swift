@@ -2,8 +2,8 @@ import SwiftUI
 import SpektrafilmCore
 
 struct ProRAWTabView: View {
+    @Environment(\.showAllAdjustments) private var showAll
     @Bindable var viewModel: EditorViewModel
-    @State private var isSensorCollapsed = true
 
     private let autoExposureMethods: [(id: String, label: LocalizedStringKey)] = [
         ("center_weighted", "Center Weighted"),
@@ -20,7 +20,7 @@ struct ProRAWTabView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.section) {
             DarkroomSection(title: "RAW Decoding", showTopDivider: false) {
                 HStack(spacing: 8) {
                     Circle()
@@ -52,7 +52,6 @@ struct ProRAWTabView: View {
 
             DarkroomSection(
                 title: "Tone & White Balance",
-                systemImage: "dial.medium",
                 isModified: viewModel.isProRAWToneAndWhiteBalanceModified,
                 onReset: { viewModel.resetProRAWToneAndWhiteBalanceSection() }
             ) {
@@ -93,20 +92,6 @@ struct ProRAWTabView: View {
                         defaultValue: viewModel.asShotTint,
                         format: "%.0f"
                     )
-
-                    DarkroomSlider(
-                        title: "Saturation",
-                        value: $viewModel.proRAWParams.saturation,
-                        range: 0.0...2.0,
-                        defaultValue: 1.0
-                    )
-
-                    DarkroomSlider(
-                        title: "Vibrance",
-                        value: $viewModel.proRAWParams.vibrance,
-                        range: -1.0...1.0,
-                        defaultValue: 0.0
-                    )
                 }
                 .disabled(!isRAWActive)
                 .opacity(isRAWActive ? 1.0 : 0.45)
@@ -127,6 +112,19 @@ struct ProRAWTabView: View {
                     }
 
                     Group {
+                        DarkroomSlider(
+                            title: "Saturation",
+                            value: $viewModel.proRAWParams.saturation,
+                            range: 0.0...2.0,
+                            defaultValue: 1.0
+                        )
+
+                        DarkroomSlider(
+                            title: "Vibrance",
+                            value: $viewModel.proRAWParams.vibrance,
+                            range: -1.0...1.0,
+                            defaultValue: 0.0
+                        )
                         VStack(alignment: .leading, spacing: 4) {
                             DarkroomSlider(
                                 title: "Local Tone Map",
@@ -144,56 +142,49 @@ struct ProRAWTabView: View {
                             }
                         }
                         DarkroomSlider(
-                            title: "Boost",
-                            value: $viewModel.activeProRAWParams.boostAmount,
+                            title: "Noise Reduction",
+                            value: $viewModel.proRAWParams.noiseReduction,
                             range: 0.0...1.0,
-                            defaultValue: viewModel.activeProRAWDefaults.boostAmount
+                            defaultValue: 0.0
                         )
-                        DarkroomSlider(
-                            title: "Shadow Boost",
-                            value: $viewModel.activeProRAWParams.boostShadowAmount,
-                            range: 0.0...1.0,
-                            defaultValue: viewModel.activeProRAWDefaults.boostShadowAmount,
-                            format: "%.2f"
-                        )
-                        DarkroomSlider(
-                            title: "EDR Amount",
-                            value: $viewModel.activeProRAWParams.extendedDynamicRangeAmount,
-                            range: 0.0...2.0,
-                            defaultValue: viewModel.activeProRAWDefaults.extendedDynamicRangeAmount,
-                            format: "%.3f",
-                            positionMapping: .init(
-                                positionForValue: EDRSliderMapping.position(forAmount:),
-                                valueForPosition: EDRSliderMapping.amount(forPosition:)
+                        if showAll {
+                            DarkroomSlider(
+                                title: "Boost",
+                                value: $viewModel.activeProRAWParams.boostAmount,
+                                range: 0.0...1.0,
+                                defaultValue: viewModel.activeProRAWDefaults.boostAmount
                             )
-                        )
+                            DarkroomSlider(
+                                title: "Shadow Boost",
+                                value: $viewModel.activeProRAWParams.boostShadowAmount,
+                                range: 0.0...1.0,
+                                defaultValue: viewModel.activeProRAWDefaults.boostShadowAmount,
+                                format: "%.2f"
+                            )
+                            DarkroomSlider(
+                                title: "EDR Amount",
+                                value: $viewModel.activeProRAWParams.extendedDynamicRangeAmount,
+                                range: 0.0...2.0,
+                                defaultValue: viewModel.activeProRAWDefaults.extendedDynamicRangeAmount,
+                                format: "%.3f",
+                                positionMapping: .init(
+                                    positionForValue: EDRSliderMapping.position(forAmount:),
+                                    valueForPosition: EDRSliderMapping.amount(forPosition:)
+                                )
+                            )
+                            DarkroomToggle(
+                                title: "Gamut Mapping",
+                                isOn: $viewModel.activeProRAWParams.isGamutMappingEnabled
+                            )
+                        }
                     }
                     .disabled(!isRAWActive)
                     .opacity(isRAWActive ? 1.0 : 0.45)
                 }
             }
-
-            DarkroomSection(
-                title: "Sensor & Gamut",
-                systemImage: "waveform.path.ecg",
-                isModified: viewModel.isProRAWSensorModified,
-                onReset: { viewModel.resetProRAWSensorSection() },
-                isCollapsed: $isSensorCollapsed
-            ) {
-                DarkroomToggle(
-                    title: "Gamut Mapping",
-                    isOn: $viewModel.activeProRAWParams.isGamutMappingEnabled
-                )
-
-                DarkroomSlider(
-                    title: "Noise Reduction",
-                    value: $viewModel.proRAWParams.noiseReduction,
-                    range: 0.0...1.0,
-                    defaultValue: 0.0
-                )
+            if !showAll, isRAWActive, viewModel.activeProRAWParams.hasHiddenRAWChanges(from: viewModel.activeProRAWDefaults) {
+                HiddenAdjustmentsNotice()
             }
-            .disabled(!isRAWActive)
-            .opacity(isRAWActive ? 1.0 : 0.45)
         }
     }
 

@@ -94,7 +94,6 @@ struct ControlsDockView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 18)
                 .id(tab)
-                .environment(\.controlScroll, proxy)
             }
             .scrollIndicators(.hidden)
             .onChange(of: returnToTop) {

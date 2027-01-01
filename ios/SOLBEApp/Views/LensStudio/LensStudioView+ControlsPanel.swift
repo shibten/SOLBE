@@ -8,7 +8,7 @@ extension LensStudioView {
     internal var controlsPanel: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.section) {
                     if studioVM.needsDepthModel {
                         if studioVM.draft.isActive {
                             Button("Lens off") { studioVM.selectLens(nil) }
@@ -25,7 +25,6 @@ extension LensStudioView {
 
                         if studioVM.draft.isActive {
                             apertureSection
-                            opticalCharacterSection
                         } else {
                             disabledNotice
                         }
@@ -39,7 +38,6 @@ extension LensStudioView {
                 .padding(.bottom, 22)
             }
             .scrollIndicators(.hidden)
-            .environment(\.controlScroll, proxy)
             .onChange(of: studioVM.depthFailure) { _, failure in
                 if failure != nil { proxy.scrollTo("depthFailure", anchor: .top) }
             }
@@ -150,7 +148,7 @@ extension LensStudioView {
         let choices = studioVM.exportDepthChoices
         if choices.count > 1 {
             DarkroomSection(title: "Export Depth") {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.label) {
                     DarkroomSegmentedPicker(
                         options: choices.map { ($0, $0.shortLabel) },
                         selection: Binding(
@@ -225,7 +223,6 @@ extension LensStudioView {
     private var installedDataSection: some View {
         DarkroomSection(title: "Imported Data", isCollapsed: $isInstalledDataCollapsed) {
             VStack(alignment: .leading, spacing: 8) {
-                if !studioVM.needsDepthModel { depthModelStatus }
                 if studioVM.installedItems.isEmpty {
                     Text("No imported files.")
                         .font(.system(size: 11))
@@ -348,7 +345,9 @@ extension LensStudioView {
                 }
             }
 
-            lensDataRow
+            if studioVM.needsLensData || studioVM.isImportingDepthModel {
+                lensDataRow
+            }
         }
     }
 
@@ -429,8 +428,12 @@ extension LensStudioView {
         let entry = studioVM.draft.selectedEntry
         let stops = entry?.apertureStops ?? LensCatalogEntry.standardStops(from: 1.738)
 
-        return DarkroomSection(title: "Aperture") {
-            VStack(alignment: .leading, spacing: 6) {
+        return DarkroomSection(
+            title: "Aperture",
+            isModified: studioVM.draft.isOpticsCharacterModified,
+            onReset: { studioVM.draft.resetOpticsCharacter() }
+        ) {
+            VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.label) {
                 // Mechanical F-stop click-stop buttons matching baked .lenspack aperture slices
                 HStack(spacing: 5) {
                     ForEach(stops, id: \.self) { effectiveStop in
@@ -469,29 +472,34 @@ extension LensStudioView {
                     .foregroundStyle(DarkroomTheme.textMuted)
                 }
             }
-        }
-    }
-
-    // MARK: - Optical Character
-
-    private var opticalCharacterSection: some View {
-        DarkroomSection(
-            title: "Optical Character",
-            isModified: studioVM.draft.isOpticsCharacterModified,
-            onReset: { studioVM.draft.resetOpticsCharacter() },
-            isCollapsed: Binding(
-                get: { !showOpticalCharacter },
-                set: { showOpticalCharacter = !$0 }
+            DarkroomSlider(
+                title: "In-Focus Aberration",
+                value: Binding(
+                    get: { studioVM.draft.inFocusAberrationStrength },
+                    set: { studioVM.draft.inFocusAberrationStrength = $0 }
+                ),
+                range: 0.0...1.0,
+                defaultValue: 1.0,
+                format: "%.2f"
             )
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
+            DarkroomSlider(
+                title: "Vignetting",
+                value: Binding(
+                    get: { studioVM.draft.vignettingStrength },
+                    set: { studioVM.draft.vignettingStrength = $0 }
+                ),
+                range: 0.0...1.0,
+                defaultValue: 1.0,
+                format: "%.2f"
+            )
+            ExpertDisclosure(isModified: studioVM.draft.isOpticsExpertModified) {
                 DarkroomSlider(
-                    title: "In-Focus Aberration",
+                    title: "Veiling Glare",
                     value: Binding(
-                        get: { studioVM.draft.inFocusAberrationStrength },
-                        set: { studioVM.draft.inFocusAberrationStrength = $0 }
+                        get: { studioVM.draft.veilingGlareStrength },
+                        set: { studioVM.draft.veilingGlareStrength = $0 }
                     ),
-                    range: 0.0...1.0,
+                    range: 0.0...1.5,
                     defaultValue: 1.0,
                     format: "%.2f"
                 )
@@ -503,26 +511,6 @@ extension LensStudioView {
                     ),
                     range: 0.0...1.5,
                     defaultValue: 0.0,
-                    format: "%.2f"
-                )
-                DarkroomSlider(
-                    title: "Vignetting",
-                    value: Binding(
-                        get: { studioVM.draft.vignettingStrength },
-                        set: { studioVM.draft.vignettingStrength = $0 }
-                    ),
-                    range: 0.0...1.0,
-                    defaultValue: 1.0,
-                    format: "%.2f"
-                )
-                DarkroomSlider(
-                    title: "Veiling Glare",
-                    value: Binding(
-                        get: { studioVM.draft.veilingGlareStrength },
-                        set: { studioVM.draft.veilingGlareStrength = $0 }
-                    ),
-                    range: 0.0...1.5,
-                    defaultValue: 1.0,
                     format: "%.2f"
                 )
                 DarkroomSlider(
@@ -560,7 +548,6 @@ extension LensStudioView {
                     )
                 )
             }
-            .padding(.top, 2)
         }
     }
 

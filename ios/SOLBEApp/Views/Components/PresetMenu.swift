@@ -152,6 +152,7 @@ struct PresetPanel: View {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     DarkroomGrabber()
+                        .padding(.bottom, 10)
                     ZStack {
                         header(managing: false) { motion.move(to: high) }
                             .opacity(cardsAlpha).allowsHitTesting(!managing).accessibilityHidden(managing)

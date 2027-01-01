@@ -35,11 +35,7 @@ public final class FilmingStage {
         self.enlargerService = enlargerService
         self.colorReferenceService = colorReferenceService
 
-        let adaptation = film.hanatos2025Adaptation(
-            spectralGaussianBlur: settings.spectralGaussianBlur,
-            applyWindow: settings.applyHanatos2025AdaptationWindow,
-            applySurface: settings.applyHanatos2025AdaptationSurface
-        )
+        let adaptation = settings.adaptation(for: film)
         lutService.setHanatos2025Adaptation(adaptation)
         lutService.setInputGamutCompress(io.inputGamutCompress)
 
@@ -178,14 +174,14 @@ public final class FilmingStage {
         }
 
         switch settings.rgbToRawMethod {
-        case "hanatos2025":
+        case _ where settings.usesTC:
             let tcLut = lutService.getFilmingTCLut(sensitivity: sensitivity)
             return SpectralUpsampling.rgbToRawHanatos2025(
                 rgb,
                 sensitivity: sensitivity,
                 colorSpace: colorSpace,
                 applyCCTFDecoding: applyCCTFDecoding,
-                referenceIlluminant: film.info.referenceIlluminant,
+                referenceIlluminant: settings.adaptation(for: film).sceneIlluminant,
                 tcLut: tcLut
             )
         case "mallett2019":

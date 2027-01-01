@@ -2,6 +2,7 @@ import SwiftUI
 import SpektrafilmCore
 
 struct ScannerTabView: View {
+    @Environment(\.showAllAdjustments) private var showAll
     @Bindable var viewModel: EditorViewModel
     @State private var isGamutCollapsed = true
     @State private var adjustingColor = false
@@ -108,7 +109,7 @@ struct ScannerTabView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.section) {
             DarkroomSection(title: "Scanner Model", showTopDivider: false) {
                 let params = viewModel.params
                 InstrumentStrip(options: models, bypassTag: String(localized: "Print path"),
@@ -128,17 +129,9 @@ struct ScannerTabView: View {
                 }
             }
 
-            DarkroomSection(title: "Output Color Space") {
-                DarkroomSegmentedPicker(
-                    options: colorSpaceOptions,
-                    selection: $viewModel.params.io.outputColorSpace
-                )
-            }
-
             if viewModel.params.io.scanFilm {
                 DarkroomSection(
                     title: "Color",
-                    systemImage: "paintpalette",
                     isModified: viewModel.isScannerColorModified,
                     onReset: { viewModel.resetScannerColorSection() }
                 ) {
@@ -148,107 +141,48 @@ struct ScannerTabView: View {
                             .foregroundStyle(DarkroomTheme.textSecondary)
                     }
                     let showsGammaPad = !viewModel.params.film.isBW
-                    HStack(spacing: 10) {
+                    HStack(alignment: .bottom, spacing: DarkroomTheme.Spacing.pads) {
                         if showsGammaPad { gammaPad }
                         FilterShiftControls(viewModel: viewModel, adjustingColor: $adjustingColor, part: .pad)
                             .frame(maxWidth: showsGammaPad ? .infinity : 180)
                     }
-                    FilterShiftControls(viewModel: viewModel, adjustingColor: $adjustingColor, part: .sliders)
-                    if viewModel.params.film.isNegative {
-                        if viewModel.params.film.isBW {
-                            gammaSlider("Gamma", channel: 1)
-                        } else {
-                            ExpertDisclosure(isModified: viewModel.isScannerColorExpertModified) {
-                                gammaSlider("Red Gamma", channel: 0)
-                                gammaSlider("Green Gamma", channel: 1)
-                                gammaSlider("Blue Gamma", channel: 2)
-                            }
-                        }
+                    if viewModel.params.film.isNegative && viewModel.params.film.isBW {
+                        gammaSlider("Gamma", channel: 1)
                     }
                 }
             }
 
             DarkroomSection(
                 title: "Tone & Balance",
-                systemImage: "slider.vertical.3",
                 isModified: viewModel.isScannerToneModified,
                 onReset: { viewModel.resetScannerToneSection() }
             ) {
-                let toneDisabled = !viewModel.params.io.scanFilm || viewModel.params.film.isPositive
-                if toneDisabled {
-                    Text("Tone contrast is available for direct negative scans.")
-                        .font(DarkroomFont.note).foregroundStyle(DarkroomTheme.textSecondary)
+                if viewModel.params.io.scanFilm && viewModel.params.film.isNegative {
+                    DarkroomSlider(
+                        title: "Tone Contrast",
+                        value: $viewModel.params.scanner.toneContrast,
+                        range: 0.0...3.0,
+                        defaultValue: 1.0
+                    )
                 }
-                DarkroomSlider(
-                    title: "Tone Contrast",
-                    value: $viewModel.params.scanner.toneContrast,
-                    range: 0.0...3.0,
-                    defaultValue: 1.0
-                )
-                .disabled(toneDisabled)
-                .opacity(toneDisabled ? 0.5 : 1.0)
 
                 let defaults = viewModel.levelEndpoints.map { viewModel.params.scanner.defaultLevelShifts(for: $0) }
                 levelSlider("White Level", shift: $viewModel.params.scanner.whiteLevelShift,
                             initial: defaults?.white, range: -0.20...0.20)
                 levelSlider("Black Level", shift: $viewModel.params.scanner.blackLevelShift,
                             initial: defaults?.black, range: -0.10...0.15)
-            }
-
-            DarkroomSection(
-                title: "Optics & Sharpening",
-                systemImage: "viewfinder",
-                isModified: viewModel.isScannerOpticsModified,
-                onReset: { viewModel.resetScannerOpticsSection() }
-            ) {
-                let spec = viewModel.params.defaultScannerOptics
-                DarkroomToggle(
-                    title: "Chroma NR (Grain Control)",
-                    isOn: $viewModel.params.scanner.chromaNREnabled
-                )
-                if viewModel.params.scanner.chromaNREnabled {
-                    DarkroomSlider(
-                        title: "Chroma NR Amount",
-                        value: $viewModel.params.scanner.chromaNRAmount,
-                        range: 0.0...1.0,
-                        defaultValue: spec.chromaNRAmount
-                    )
-                    DarkroomSlider(
-                        title: "Chroma NR Sigma (µm)",
-                        value: $viewModel.params.scanner.chromaNRSigmaUM,
-                        range: 1.0...40.0,
-                        defaultValue: spec.chromaNRSigmaUM
-                    )
+                ExpertDisclosure(isModified: viewModel.isScannerOpticsModified || viewModel.isScannerColorExpertModified) {
+                    scannerControls
                 }
-                DarkroomToggle(
-                    title: "Unsharp Mask (Luma)",
-                    isOn: $viewModel.params.scanner.unsharpMaskEnabled
-                )
-                if viewModel.params.scanner.unsharpMaskEnabled {
-                    DarkroomSlider(
-                        title: "USM Sigma (µm)",
-                        value: $viewModel.params.scanner.unsharpMaskSigmaUM,
-                        range: 0.5...20.0,
-                        defaultValue: spec.unsharpMaskSigmaUM
-                    )
-                    DarkroomSlider(
-                        title: "USM Amount",
-                        value: $viewModel.params.scanner.unsharpMaskAmount,
-                        range: 0.0...2.0,
-                        defaultValue: spec.unsharpMaskAmount
-                    )
-                }
-                DarkroomSlider(
-                    title: "Scanner Lens Blur (µm)",
-                    value: $viewModel.params.scanner.lensBlurUM,
-                    range: 0.0...20.0,
-                    defaultValue: spec.lensBlurUM
-                )
             }
+            outputGamut
+        }
+    }
 
+    @ViewBuilder private var outputGamut: some View {
+        if showAll {
             DarkroomSection(
                 title: "Output Gamut Compression",
-                systemImage: "cube.transparent",
                 isModified: viewModel.isScannerGamutModified,
                 onReset: { viewModel.resetScannerGamutSection() },
                 isCollapsed: $isGamutCollapsed
@@ -359,6 +293,73 @@ struct ScannerTabView: View {
                     }
                 }
             }
+        } else if viewModel.params.hasHiddenScannerChanges(from: viewModel.baselineParamsForCurrentStocks()) {
+            HiddenAdjustmentsNotice()
+        }
+    }
+
+    private func amount(_ value: WritableKeyPath<ScannerParams, Double>,
+                        enabled: WritableKeyPath<ScannerParams, Bool>) -> Binding<Double> {
+        Binding(get: {
+            let scanner = viewModel.params.scanner
+            return scanner[keyPath: enabled] ? scanner[keyPath: value] : 0
+        }, set: { newValue in
+            var scanner = viewModel.params.scanner
+            scanner[keyPath: enabled] = newValue > 0
+            scanner[keyPath: value] = newValue
+            viewModel.params.scanner = scanner
+        })
+    }
+
+    @ViewBuilder private var scannerControls: some View {
+        let colorNegative = viewModel.params.io.scanFilm && viewModel.params.film.isNegative && !viewModel.params.film.isBW
+        if colorNegative { gammaSlider("Green Gamma", channel: 1) }
+        Text("Output Color Space").font(DarkroomFont.item).foregroundStyle(DarkroomTheme.textSecondary)
+        DarkroomSegmentedPicker(
+            options: colorSpaceOptions,
+            selection: $viewModel.params.io.outputColorSpace
+        )
+        .padding(.top, DarkroomTheme.Spacing.label - DarkroomTheme.Spacing.slider)
+        .padding(.bottom, DarkroomTheme.Spacing.item - DarkroomTheme.Spacing.slider)
+        let spec = viewModel.params.defaultScannerOptics
+        DarkroomSlider(
+            title: "Chroma NR Amount",
+            value: amount(\.chromaNRAmount, enabled: \.chromaNREnabled),
+            range: 0.0...1.0,
+            defaultValue: spec.chromaNRAmount
+        )
+        DarkroomSlider(
+            title: "USM Amount",
+            value: amount(\.unsharpMaskAmount, enabled: \.unsharpMaskEnabled),
+            range: 0.0...2.0,
+            defaultValue: spec.unsharpMaskAmount
+        )
+        if showAll {
+            if viewModel.params.io.scanFilm {
+                FilterShiftControls(viewModel: viewModel, adjustingColor: $adjustingColor, part: .sliders)
+                if colorNegative {
+                    gammaSlider("Red Gamma", channel: 0)
+                    gammaSlider("Blue Gamma", channel: 2)
+                }
+            }
+            DarkroomSlider(
+                title: "Chroma NR Sigma (µm)",
+                value: $viewModel.params.scanner.chromaNRSigmaUM,
+                range: 1.0...40.0,
+                defaultValue: spec.chromaNRSigmaUM
+            )
+            DarkroomSlider(
+                title: "USM Sigma (µm)",
+                value: $viewModel.params.scanner.unsharpMaskSigmaUM,
+                range: 0.5...20.0,
+                defaultValue: spec.unsharpMaskSigmaUM
+            )
+            DarkroomSlider(
+                title: "Scanner Lens Blur (µm)",
+                value: $viewModel.params.scanner.lensBlurUM,
+                range: 0.0...20.0,
+                defaultValue: spec.lensBlurUM
+            )
         }
     }
 }

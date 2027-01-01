@@ -9,9 +9,10 @@ The build uses the checked-in resources in `ios/Packages/SpektrafilmCore/Sources
 - `FilmGranularityTable.swift` cites manufacturer data sheets for 48 µm RMS granularity values and curves. For some stocks it estimates RMS from Print Grain Index using the slope in [Kane & Cookingham, IS&T PICS 1998, Eq. 4](https://www.imaging.org/common/uploaded%20files/pdfs/Papers/1998/PICS-0-43/628.pdf).
 - `GamutCompression.swift` uses [Oklab by Björn Ottosson](https://bottosson.github.io/posts/oklab/) for perceptual gamut mapping.
 - `hanatos2025_spectra.bin` is an FP16 conversion of `data/luts/spectral_upsampling/irradiance_xy_tc.npy` from spektrafilm. Thanks to [Hanatos](https://github.com/hanatos) for the spectral reconstruction data and method.
+- `arctic2026beta04_spectra.bin` repackages the FP16 `src/spektrafilm/data/luts/spectral_upsampling/arctic2026beta04_reflectance_xy_tc.npy` from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato, `experimental` branch commit `28bf883`, in a GPLv3 repository without separate upstream redistribution terms.
 - `filters/` comes from spektrafilm, including Durst Digital Light, [Edmund Optics](https://www.edmundoptics.com/f/additive-and-subtractive-dichroic-color-filters/11985/), Thorlabs, [Schott glass via Newport](https://www.newport.com/f/heat-absorbing-glass-filters), Canon transmission via [Lensrentals](https://www.lensrentals.com/blog/2018/03/a-geek-of-many-colors-adventures-in-spectrometry/) and neutral print filters.
 - `spectral_tables.json` combines spektrafilm and [Colour](https://github.com/colour-science/colour) data, including CIE 1931 2° functions, Stockman–Sharpe 2° fundamentals, Mallett–Yuksel (2019) basis spectra, illuminants and RGB matrices. Colour's BSD 3-Clause notice follows below.
-- Separate redistribution terms for Hanatos data, individual filter curves and underlying scientific datasets have not been independently confirmed. The profile license should not be assumed to cover all these datasets.
+- Separate redistribution terms for Hanatos data, Arctic 2026 (beta) data, individual filter curves and underlying scientific datasets have not been independently confirmed. The profile license should not be assumed to cover all these datasets.
 
 ## Lens generation
 

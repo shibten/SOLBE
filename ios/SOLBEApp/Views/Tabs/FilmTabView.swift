@@ -2,6 +2,7 @@ import SwiftUI
 import SpektrafilmCore
 
 struct FilmTabView: View {
+    @Environment(\.showAllAdjustments) private var showAll
     @Bindable var viewModel: EditorViewModel
     @State private var isOpticsCollapsed = true
     @State private var isUVCollapsed = true
@@ -17,7 +18,7 @@ struct FilmTabView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.section) {
             FilmStockStripView(selectedStock: $viewModel.selectedFilmStock)
 
             if viewModel.bypassFilmSimulation {
@@ -42,18 +43,19 @@ struct FilmTabView: View {
                     isModified: viewModel.isFilmExposureModified,
                     onReset: { viewModel.resetFilmExposureSection() }
                 ) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.label) {
                         Text("Film Format")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(DarkroomFont.item)
                             .foregroundStyle(DarkroomTheme.textPrimary.opacity(0.9))
                         DarkroomSegmentedPicker(
                             options: filmFormats,
                             selection: $viewModel.params.camera.filmFormatMM
                         )
                     }
-                    VStack(alignment: .leading, spacing: 6) {
+                    .padding(.bottom, DarkroomTheme.Spacing.item - DarkroomTheme.Spacing.slider)
+                    VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.label) {
                         Text("Aspect Ratio")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(DarkroomFont.item)
                             .foregroundStyle(DarkroomTheme.textPrimary.opacity(0.9))
                         DarkroomSegmentedPicker(
                             options: FilmAspectRatio.allCases.map { (value: Optional($0), label: $0.rawValue) },
@@ -72,6 +74,8 @@ struct FilmTabView: View {
                             }
                         )
                     )
+                    .padding(.top, DarkroomTheme.Spacing.scanTop)
+                    .padding(.bottom, DarkroomTheme.Spacing.scanBottom)
                     .disabled(viewModel.params.film.isPositive)
                     .opacity(viewModel.params.film.isPositive ? 0.5 : 1.0)
 
@@ -92,6 +96,8 @@ struct FilmTabView: View {
                     )
                 }
 
+            }
+            if !viewModel.bypassFilmSimulation && showAll {
                 DarkroomSection(
                     title: "Optics & Spectral",
                     isModified: viewModel.isFilmOpticsModified,
@@ -107,27 +113,11 @@ struct FilmTabView: View {
                         unit: "µm"
                     )
 
-                    DarkroomPickerRow(title: "Spectral Upsampling", selection: $viewModel.params.settings.rgbToRawMethod) {
+                    DarkroomPickerRow(title: "Spectral Upsampling", selection: $viewModel.params.settings.rgbToRawMethod, fitSelection: true) {
                         Text("Hanatos 2025").tag("hanatos2025")
+                        Text("Arctic 2026 (beta)").tag("arctic2026beta04")
                         Text("Mallett 2019").tag("mallett2019")
                     }
-
-                    DarkroomToggle(
-                        title: "Adaptation Window",
-                        isOn: $viewModel.params.settings.applyHanatos2025AdaptationWindow
-                    )
-                    DarkroomToggle(
-                        title: "Adaptation Surface",
-                        isOn: $viewModel.params.settings.applyHanatos2025AdaptationSurface
-                    )
-
-                    DarkroomSlider(
-                        title: "Spectral Gaussian Blur",
-                        value: $viewModel.params.settings.spectralGaussianBlur,
-                        range: 0.0...10.0,
-                        defaultValue: 0.0,
-                        format: "%.1f"
-                    )
                 }
 
                 DarkroomSection(
@@ -246,6 +236,8 @@ struct FilmTabView: View {
                         )
                     }
                 }
+            } else if !viewModel.bypassFilmSimulation, viewModel.params.hasHiddenFilmChanges(from: viewModel.baselineParamsForCurrentStocks()) {
+                HiddenAdjustmentsNotice()
             }
         }
     }

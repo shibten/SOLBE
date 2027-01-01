@@ -47,7 +47,12 @@ struct LensEmulationSettings: Equatable, Sendable, Encodable {
         let def = LensEmulationSettings()
         return abs(inFocusAberrationStrength - def.inFocusAberrationStrength) > 1e-4
             || abs(vignettingStrength - def.vignettingStrength) > 1e-4
-            || abs(veilingGlareStrength - def.veilingGlareStrength) > 1e-4
+            || isOpticsExpertModified
+    }
+
+    var isOpticsExpertModified: Bool {
+        let def = LensEmulationSettings()
+        return abs(veilingGlareStrength - def.veilingGlareStrength) > 1e-4
             || abs(colorTransmissionStrength - def.colorTransmissionStrength) > 1e-4
             || abs(distortionStrength - def.distortionStrength) > 1e-4
             || abs(highlightBoostStrength - def.highlightBoostStrength) > 1e-4

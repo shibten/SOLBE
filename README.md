@@ -49,7 +49,7 @@ Bokeh runs in linear light before the film stage, so grain lands on top of the b
 
 ### Film
 
-1. Upsample RGB to a spectrum with Hanatos 2025 or Mallett 2019 and weight by each layer's spectral sensitivity to get exposure.
+1. Upsample RGB to a spectrum with Hanatos 2025, Arctic 2026 (beta), or Mallett 2019 and weight by each layer's spectral sensitivity to get exposure.
 2. Add in-emulsion scatter and multi-bounce halation off the film base.
 3. Map exposure to dye density via characteristic curves, with intra-layer, inter-layer, and spatial DIR coupler inhibition.
 4. Place dye clouds and integrate them per pixel to match datasheet granularity. Previews use a Gaussian approximation.

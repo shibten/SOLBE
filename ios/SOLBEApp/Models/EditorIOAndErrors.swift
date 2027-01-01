@@ -46,6 +46,7 @@ internal struct ExportRenderOutput: Sendable {
     let height: Int
     /// 16-bit grayscale inverse-depth PNG (white = near) when the depth map export option is on.
     var depthMapPNG: Data? = nil
+    var decoder: String? = nil
 }
 
 internal struct DNGFileTransferable: Transferable {

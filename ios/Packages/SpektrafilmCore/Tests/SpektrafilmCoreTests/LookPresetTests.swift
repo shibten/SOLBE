@@ -21,10 +21,25 @@ final class LookPresetTests: XCTestCase {
         p.io.inputGamutCompress.knee = SIMD3(0.1, 1.2, 4)
         p.io.outputGamutCompress.lightnessCompression = nil
         p.settings.rgbToRawMethod = "test"
+        return p
+    }
+
+    func testLegacyOptions() throws {
+        var p = try modified("kodak_portra_400", scan: false)
+        p.settings.lutResolution = 49
         p.settings.applyHanatos2025AdaptationSurface.toggle()
         p.settings.applyHanatos2025AdaptationWindow.toggle()
         p.settings.spectralGaussianBlur = 0.4
-        return p
+        var look = try PhotoLook.capture(p)
+        look.overrides["settings"] = .object(["rgb_to_raw_method": .string("test"),
+            "apply_hanatos2025_adaptation_surface": .bool(false), "apply_hanatos2025_adaptation_window": .bool(false),
+            "spectral_gaussian_blur": .number(0.4), "lut_resolution": .number(49)])
+        let loaded = try JSONDecoder().decode(PhotoLook.self, from: JSONEncoder().encode(look)).currentOptions
+        let result = try loaded.apply(to: p, film: p.film, print: p.print)
+        XCTAssertTrue(result.settings.applyHanatos2025AdaptationSurface && result.settings.applyHanatos2025AdaptationWindow)
+        XCTAssertEqual(result.settings.spectralGaussianBlur, 0)
+        XCTAssertEqual(result.settings.lutResolution, 17)
+        XCTAssertEqual(try PhotoLook.capture(result), loaded)
     }
 
     func testRoundTrip() throws {

@@ -13,6 +13,32 @@ public enum Couplers {
         return Mat3x3(r0, r1, r2)
     }
 
+    public static func amountLimit(_ params: DirCouplersParams, curves: [[Double]], exposure: [Double],
+                                   positive: Bool) -> Double {
+        let m = computeDirCouplersMatrix(params)
+        var peak = 0.0
+        for i in 1..<curves.count {
+            let a = curves[i - 1], b = curves[i]
+            let delta = (b[0] - a[0]) * m.r0 + (b[1] - a[1]) * m.r1 + (b[2] - a[2]) * m.r2
+            let slope = delta * ((positive ? -1.0 : 1.0) / (exposure[i] - exposure[i - 1]))
+            peak = max(peak, slope.max())
+        }
+        return peak > 0 ? 0.8 / peak : .infinity
+    }
+
+    static func effectiveMatrix(_ params: DirCouplersParams) -> Mat3x3 {
+        let m = computeDirCouplersMatrix(params)
+        return Mat3x3(m.r0 * params.amount, m.r1 * params.amount, m.r2 * params.amount)
+    }
+
+    static func limited(_ params: DirCouplersParams, curves: [[Double]], exposure: [Double],
+                        positive: Bool) -> DirCouplersParams {
+        guard params.active else { return params }
+        var result = params
+        result.amount = min(params.amount, amountLimit(params, curves: curves, exposure: exposure, positive: positive))
+        return result
+    }
+
     public static func computeDensityCurvesBeforeDirCouplers(
         densityCurves: [[Double]],
         logExposure: [Double],
@@ -114,12 +140,8 @@ public enum Couplers {
     ) -> DoubleImage {
         guard dirCouplers.active else { return densityCMY }
         let positive = (profileType == "positive")
-        var couplersMatrix = computeDirCouplersMatrix(dirCouplers)
-        couplersMatrix = Mat3x3(
-            couplersMatrix.r0 * dirCouplers.amount,
-            couplersMatrix.r1 * dirCouplers.amount,
-            couplersMatrix.r2 * dirCouplers.amount
-        )
+        let couplersMatrix = effectiveMatrix(limited(dirCouplers, curves: densityCurves,
+                                                      exposure: logExposure, positive: positive))
 
         let densityCurves0 = computeDensityCurvesBeforeDirCouplers(
             densityCurves: densityCurves,

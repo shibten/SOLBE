@@ -1,6 +1,22 @@
 import Foundation
 import simd
 
+extension SettingsParams {
+    var usesTC: Bool { rgbToRawMethod == "hanatos2025" || rgbToRawMethod == "arctic2026beta04" }
+
+    func adaptation(for film: Profile) -> Hanatos2025SensitivityAdaptation {
+        var result = film.hanatos2025Adaptation(spectralGaussianBlur: spectralGaussianBlur,
+                                                applyWindow: applyHanatos2025AdaptationWindow,
+                                                applySurface: applyHanatos2025AdaptationSurface)
+        result.arctic = rgbToRawMethod == "arctic2026beta04"
+        return result
+    }
+}
+
+extension Hanatos2025SensitivityAdaptation {
+    var sceneIlluminant: String { arctic ? "D65" : referenceIlluminant }
+}
+
 /// Illuminant helper backing `standard_illuminant` from `spektrafilm.model.illuminants`.
 public enum Illuminants {
     /// Returns the 81-element normalized illuminant spectrum matching `standard_illuminant(name)`.
@@ -226,7 +242,7 @@ public enum SpectralUpsampling {
         adaptation: Hanatos2025SensitivityAdaptation,
         gamutCompress: InputGamutCompressSpec? = nil
     ) -> TCLookupTable {
-        let spectraLUT = SpectralTables.shared.hanatos2025Spectra
+        let spectraLUT = adaptation.arctic ? SpectralTables.arcticSpectra : SpectralTables.shared.hanatos2025Spectra
         let w = spectraLUT.width
         let h = spectraLUT.height
         let wlCount = spectraLUT.channels
@@ -234,7 +250,12 @@ public enum SpectralUpsampling {
 
         // Apply optional window to sensitivity
         var effectiveSensitivity = sensitivity
-        if adaptation.applyWindow && !adaptation.windowParams.isEmpty {
+        if adaptation.arctic {
+            let light = Illuminants.standardIlluminant(adaptation.referenceIlluminant)
+            for wl in 0..<wlCount {
+                for c in 0..<3 { effectiveSensitivity[wl][c] *= light[wl] }
+            }
+        } else if adaptation.applyWindow && !adaptation.windowParams.isEmpty {
             let window = evalSpectralBandpassWindow(params: adaptation.windowParams)
             let illu = Illuminants.standardIlluminant(adaptation.referenceIlluminant)
             var num = SIMD3<Double>(0.0, 0.0, 0.0)
@@ -270,7 +291,7 @@ public enum SpectralUpsampling {
         // Note: if spectralGaussianBlur > 0, convolving the spectra LUT along wavelength is linear,
         // so by adjoint symmetry we can blur the spectrum or blur `flatSens`? Wait: with reflect boundary
         // on spectra, blurring spectra directly is exact! Let's blur spectra directly when > 0.
-        let useSpectralBlur = adaptation.spectralGaussianBlur > 0.0
+        let useSpectralBlur = !adaptation.arctic && adaptation.spectralGaussianBlur > 0.0
         let (specKernel, specRadius) = useSpectralBlur
             ? gaussianKernel1D(sigma: adaptation.spectralGaussianBlur, truncate: 4.0)
             : ([1.0], 0)
@@ -330,7 +351,20 @@ public enum SpectralUpsampling {
             }
         }
 
-        if adaptation.applySurface && !adaptation.surfaceParams.isEmpty {
+        if adaptation.arctic {
+            var reference = adaptation
+            reference.arctic = false
+            reference.applyWindow = true
+            reference.applySurface = true
+            let target = computeHanatos2025TCLut(sensitivity: sensitivity, adaptation: reference)
+            func white(_ lut: [Double], _ name: String) -> SIMD3<Double> {
+                let xy = Illuminants.illuminantXY(name)
+                let tc = GamutCompression.tri2quad(xy)
+                return FastInterpLUT.sampleCubic2D(lut: lut, size: w, u: tc.x, v: tc.y) / xy.y
+            }
+            let scale = white(target.data, reference.sceneIlluminant) / white(rawLut, adaptation.sceneIlluminant)
+            for i in rawLut.indices { rawLut[i] *= scale[i % 3] }
+        } else if adaptation.applySurface && !adaptation.surfaceParams.isEmpty {
             let xyIllu = Illuminants.illuminantXY(adaptation.referenceIlluminant)
             let surface = evalLogExposureCorrectionSurface(
                 params: adaptation.surfaceParams,
@@ -344,7 +378,7 @@ public enum SpectralUpsampling {
         }
 
         if let gc = gamutCompress, gc.active {
-            let refXY = Illuminants.illuminantXY(adaptation.referenceIlluminant)
+            let refXY = Illuminants.illuminantXY(adaptation.sceneIlluminant)
             rawLut = GamutCompression.remapTCLutForCompression(
                 tcLut: rawLut,
                 width: h,

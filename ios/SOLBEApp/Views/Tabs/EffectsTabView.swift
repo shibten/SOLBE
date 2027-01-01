@@ -2,6 +2,7 @@ import SwiftUI
 import SpektrafilmCore
 
 struct EffectsTabView: View {
+    @Environment(\.showAllAdjustments) private var showAll
     @Bindable var viewModel: EditorViewModel
 
     private let filterFamilies: [InstrumentStrip<String>.Option] = [
@@ -12,11 +13,14 @@ struct EffectsTabView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DarkroomTheme.Spacing.section) {
             diffusionFilterSection
             grainSection
             halationSection
             dirCouplersSection
+            if !showAll, viewModel.params.hasHiddenEffectsChanges(from: viewModel.baselineParamsForCurrentStocks()) {
+                HiddenAdjustmentsNotice()
+            }
         }
     }
 
@@ -24,18 +28,18 @@ struct EffectsTabView: View {
         DarkroomSection(
             title: "Film Grain",
             isModified: viewModel.isGrainModified,
-            onReset: { viewModel.resetGrainSection() }
+            onReset: { viewModel.resetGrainSection() },
+            enabled: $viewModel.params.filmRender.grain.active
         ) {
-            DarkroomToggle(title: "Enable Grain", isOn: $viewModel.params.filmRender.grain.active)
-            if viewModel.params.filmRender.grain.active {
+            DarkroomSlider(
+                title: "Particle Area (µm²)",
+                value: $viewModel.params.filmRender.grain.agxParticleAreaUM2,
+                range: 0.01...2.0,
+                defaultValue: 0.2,
+                unit: "µm²"
+            )
+            if showAll {
                 ExpertDisclosure(isModified: viewModel.isGrainExpertModified) {
-                    DarkroomSlider(
-                        title: "Particle Area (µm²)",
-                        value: $viewModel.params.filmRender.grain.agxParticleAreaUM2,
-                        range: 0.01...2.0,
-                        defaultValue: 0.2,
-                        unit: "µm²"
-                    )
                     DarkroomToggle(title: "Sublayers", isOn: $viewModel.params.filmRender.grain.sublayersActive)
                 }
             }
@@ -45,34 +49,33 @@ struct EffectsTabView: View {
     private var halationSection: some View {
         DarkroomSection(
             title: "Halation & Scatter",
-            systemImage: "sun.max",
             isModified: viewModel.isHalationModified,
-            onReset: { viewModel.resetHalationSection() }
+            onReset: { viewModel.resetHalationSection() },
+            enabled: $viewModel.params.filmRender.halation.active
         ) {
-            DarkroomToggle(title: "Enable Halation", isOn: $viewModel.params.filmRender.halation.active)
-            if viewModel.params.filmRender.halation.active {
-                ExpertDisclosure(isModified: viewModel.isHalationExpertModified) {
-                    DarkroomSlider(
-                        title: "Halation Amount",
-                        value: $viewModel.params.filmRender.halation.halationAmount,
-                        range: 0.0...3.0,
-                        defaultValue: 1.0
-                    )
+            DarkroomSlider(
+                title: "Halation Amount",
+                value: $viewModel.params.filmRender.halation.halationAmount,
+                range: 0.0...3.0,
+                defaultValue: 1.0
+            )
+            DarkroomSlider(
+                title: "Scatter Amount",
+                value: $viewModel.params.filmRender.halation.scatterAmount,
+                range: 0.0...2.0,
+                defaultValue: 1.0
+            )
+            ExpertDisclosure(isModified: viewModel.isHalationExpertModified) {
+                DarkroomSlider(
+                    title: "Scatter Scale",
+                    value: $viewModel.params.filmRender.halation.scatterSpatialScale,
+                    range: 0.1...3.0,
+                    defaultValue: 1.0
+                )
+                if showAll {
                     DarkroomSlider(
                         title: "Halation Scale",
                         value: $viewModel.params.filmRender.halation.halationSpatialScale,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Scatter Amount",
-                        value: $viewModel.params.filmRender.halation.scatterAmount,
-                        range: 0.0...2.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Scatter Scale",
-                        value: $viewModel.params.filmRender.halation.scatterSpatialScale,
                         range: 0.1...3.0,
                         defaultValue: 1.0
                     )
@@ -161,39 +164,63 @@ struct EffectsTabView: View {
         }
     }
 
+    private func limit(_ dc: DirCouplersParams) -> Double {
+        let p = viewModel.params
+        return Couplers.amountLimit(dc, curves: p.film.data.densityCurves, exposure: p.film.data.logExposure,
+                                    positive: p.film.isPositive)
+    }
+
+    private func limited(_ key: WritableKeyPath<DirCouplersParams, Double>) -> Binding<Double> {
+        Binding { viewModel.params.filmRender.dirCouplers[keyPath: key] } set: { value in
+            var dc = viewModel.params.filmRender.dirCouplers
+            let old = dc[keyPath: key]
+            dc[keyPath: key] = value
+            if value > old && dc.amount > limit(dc) {
+                var low = old, high = value
+                for _ in 0..<16 {
+                    let mid = (low + high) / 2
+                    dc[keyPath: key] = mid
+                    if dc.amount <= limit(dc) { low = mid } else { high = mid }
+                }
+                dc[keyPath: key] = low
+            }
+            viewModel.params.filmRender.dirCouplers = dc
+        }
+    }
+
     private var dirCouplersSection: some View {
         DarkroomSection(
             title: "DIR Couplers",
-            systemImage: "drop.halffull",
             isModified: viewModel.isDirCouplersModified,
-            onReset: { viewModel.resetDirCouplersSection() }
+            onReset: { viewModel.resetDirCouplersSection() },
+            enabled: $viewModel.params.filmRender.dirCouplers.active
         ) {
-            DarkroomToggle(title: "Enable DIR Couplers", isOn: $viewModel.params.filmRender.dirCouplers.active)
-            if viewModel.params.filmRender.dirCouplers.active {
-                ExpertDisclosure(isModified: viewModel.isDirCouplersExpertModified) {
-                    DarkroomSlider(
-                        title: "Coupler Amount",
-                        value: $viewModel.params.filmRender.dirCouplers.amount,
-                        range: 0.0...2.0,
-                        defaultValue: 1.0
-                    )
+            let dc = viewModel.params.filmRender.dirCouplers
+            DarkroomSlider(
+                title: "Inter-Layer Inhibition",
+                value: limited(\.inhibitionInterlayer),
+                range: 0.0...2.0,
+                defaultValue: 1.0
+            )
+            ExpertDisclosure(isModified: viewModel.isDirCouplersExpertModified) {
+                DarkroomSlider(
+                    title: "Coupler Amount",
+                    value: limited(\.amount),
+                    range: 0.0...2.0,
+                    defaultValue: 1.0
+                )
+                if showAll {
                     DarkroomSlider(
                         title: "Same-Layer Inhibition",
-                        value: $viewModel.params.filmRender.dirCouplers.inhibitionSamelayer,
-                        range: 0.0...2.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Inter-Layer Inhibition",
-                        value: $viewModel.params.filmRender.dirCouplers.inhibitionInterlayer,
+                        value: limited(\.inhibitionSamelayer),
                         range: 0.0...2.0,
                         defaultValue: 1.0
                     )
                     DarkroomTripleSlider(
                         title: "Same-Layer Gamma (R/G/B)",
-                        x: $viewModel.params.filmRender.dirCouplers.gammaSamelayerRGB.x,
-                        y: $viewModel.params.filmRender.dirCouplers.gammaSamelayerRGB.y,
-                        z: $viewModel.params.filmRender.dirCouplers.gammaSamelayerRGB.z,
+                        x: limited(\.gammaSamelayerRGB.x),
+                        y: limited(\.gammaSamelayerRGB.y),
+                        z: limited(\.gammaSamelayerRGB.z),
                         labels: ("Red", "Green", "Blue"),
                         range: 0.0...1.0
                     )
@@ -221,13 +248,18 @@ struct EffectsTabView: View {
                     )
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if dc.amount + 0.0005 >= limit(dc) {
+                    Text("Coupler limit reached").font(DarkroomFont.note).foregroundStyle(DarkroomTheme.accent)
+                        .padding(.trailing, 24).frame(height: 42).allowsHitTesting(false)
+                }
+            }
         }
     }
 
     private var diffusionFilterSection: some View {
         DarkroomSection(
             title: "Camera Diffusion Filter",
-            systemImage: "camera.filters",
             isModified: viewModel.isCameraDiffusionModified,
             onReset: { viewModel.resetCameraDiffusionSection() },
             showTopDivider: false
@@ -241,61 +273,63 @@ struct EffectsTabView: View {
                 viewModel.params.camera.diffusionFilter = updated
             }
             if filter.active {
+                DarkroomSlider(
+                    title: "Filter Strength",
+                    value: $viewModel.params.camera.diffusionFilter.strength,
+                    range: 0.0...2.0,
+                    defaultValue: 0.5
+                )
                 ExpertDisclosure(isModified: viewModel.isCameraDiffusionExpertModified) {
-                    DarkroomSlider(
-                        title: "Filter Strength",
-                        value: $viewModel.params.camera.diffusionFilter.strength,
-                        range: 0.0...2.0,
-                        defaultValue: 0.5
-                    )
                     DarkroomSlider(
                         title: "Spatial Scale",
                         value: $viewModel.params.camera.diffusionFilter.spatialScale,
                         range: 0.2...3.0,
                         defaultValue: 1.0
                     )
-                    DarkroomSlider(
-                        title: "Halo Warmth",
-                        value: $viewModel.params.camera.diffusionFilter.haloWarmth,
-                        range: -1.5...1.5,
-                        defaultValue: 0.0
-                    )
-                    DarkroomSlider(
-                        title: "Core Intensity",
-                        value: $viewModel.params.camera.diffusionFilter.coreIntensity,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Core Size",
-                        value: $viewModel.params.camera.diffusionFilter.coreSize,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Halo Intensity",
-                        value: $viewModel.params.camera.diffusionFilter.haloIntensity,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Halo Size",
-                        value: $viewModel.params.camera.diffusionFilter.haloSize,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Bloom Intensity",
-                        value: $viewModel.params.camera.diffusionFilter.bloomIntensity,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
-                    DarkroomSlider(
-                        title: "Bloom Size",
-                        value: $viewModel.params.camera.diffusionFilter.bloomSize,
-                        range: 0.1...3.0,
-                        defaultValue: 1.0
-                    )
+                    if showAll {
+                        DarkroomSlider(
+                            title: "Halo Warmth",
+                            value: $viewModel.params.camera.diffusionFilter.haloWarmth,
+                            range: -1.5...1.5,
+                            defaultValue: 0.0
+                        )
+                        DarkroomSlider(
+                            title: "Core Intensity",
+                            value: $viewModel.params.camera.diffusionFilter.coreIntensity,
+                            range: 0.1...3.0,
+                            defaultValue: 1.0
+                        )
+                        DarkroomSlider(
+                            title: "Core Size",
+                            value: $viewModel.params.camera.diffusionFilter.coreSize,
+                            range: 0.1...3.0,
+                            defaultValue: 1.0
+                        )
+                        DarkroomSlider(
+                            title: "Halo Intensity",
+                            value: $viewModel.params.camera.diffusionFilter.haloIntensity,
+                            range: 0.1...3.0,
+                            defaultValue: 1.0
+                        )
+                        DarkroomSlider(
+                            title: "Halo Size",
+                            value: $viewModel.params.camera.diffusionFilter.haloSize,
+                            range: 0.1...3.0,
+                            defaultValue: 1.0
+                        )
+                        DarkroomSlider(
+                            title: "Bloom Intensity",
+                            value: $viewModel.params.camera.diffusionFilter.bloomIntensity,
+                            range: 0.1...3.0,
+                            defaultValue: 1.0
+                        )
+                        DarkroomSlider(
+                            title: "Bloom Size",
+                            value: $viewModel.params.camera.diffusionFilter.bloomSize,
+                            range: 0.1...3.0,
+                            defaultValue: 1.0
+                        )
+                    }
                 }
             }
         }

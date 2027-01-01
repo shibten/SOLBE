@@ -72,6 +72,17 @@ public struct PhotoLook: Codable, Equatable, Sendable {
     var overrides: [String: LookValue]
     public fileprivate(set) var raw: RAWLook?
 
+    public var currentOptions: Self {
+        guard case .object(var options) = overrides["settings"] else { return self }
+        for key in ["apply_hanatos2025_adaptation_window", "apply_hanatos2025_adaptation_surface",
+                    "spectral_gaussian_blur", "lut_resolution"] {
+            options.removeValue(forKey: key)
+        }
+        var result = self
+        result.overrides["settings"] = options.isEmpty ? nil : .object(options)
+        return result
+    }
+
     public func matches(_ current: PhotoLook, isRAW: Bool) -> Bool {
         var candidate = current
         if raw == nil { candidate.raw = nil }
@@ -149,9 +160,10 @@ public struct PhotoLook: Codable, Equatable, Sendable {
         io.inputGamutCompress = source.inputGamutCompress
         io.outputGamutCompress = source.outputGamutCompress
         settings.rgbToRawMethod = options.rgbToRawMethod
-        settings.applyHanatos2025AdaptationWindow = options.applyHanatos2025AdaptationWindow
-        settings.applyHanatos2025AdaptationSurface = options.applyHanatos2025AdaptationSurface
-        settings.spectralGaussianBlur = options.spectralGaussianBlur
+        settings.applyHanatos2025AdaptationWindow = true
+        settings.applyHanatos2025AdaptationSurface = true
+        settings.spectralGaussianBlur = 0
+        settings.lutResolution = 17
     }
 }
 

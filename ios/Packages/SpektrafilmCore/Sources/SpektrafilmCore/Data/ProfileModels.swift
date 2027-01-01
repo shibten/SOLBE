@@ -143,6 +143,7 @@ public struct ProfileInfo: Codable, Sendable, Equatable {
 
 /// Sensitivity adaptation configuration extracted from a film profile.
 public struct Hanatos2025SensitivityAdaptation: Sendable, Equatable {
+    var arctic = false
     public var windowParams: [Double]
     public var surfaceParams: [[Double]]
     public var spectralGaussianBlur: Double

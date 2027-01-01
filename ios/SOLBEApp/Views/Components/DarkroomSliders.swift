@@ -79,7 +79,7 @@ struct DarkroomSlider: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(DarkroomFont.item)
                     .tracking(0.2)
                     .foregroundStyle(isDragging ? DarkroomTheme.textPrimary : DarkroomTheme.textPrimary.opacity(0.92))
                 Spacer()

@@ -183,19 +183,13 @@ struct BenchmarkSheetView: View {
                 .tracking(0.8)
                 .foregroundStyle(DarkroomTheme.textMuted)
 
-            Toggle("Compare ANE (.all) on H+", isOn: $includeHPlusANE)
-                .font(.system(size: 12.5))
-                .tint(DarkroomTheme.accent)
+            DarkroomToggle(title: "Compare ANE (.all) on H+", isOn: $includeHPlusANE)
                 .disabled(isRunning)
 
-            Toggle("GPU matmul (TensorOps vs MPSGraph)", isOn: $includeMatMul)
-                .font(.system(size: 12.5))
-                .tint(DarkroomTheme.accent)
+            DarkroomToggle(title: "GPU matmul (TensorOps vs MPSGraph)", isOn: $includeMatMul)
                 .disabled(isRunning)
 
-            Toggle("H+ compute plan (cost per operator)", isOn: $includeComputePlan)
-                .font(.system(size: 12.5))
-                .tint(DarkroomTheme.accent)
+            DarkroomToggle(title: "H+ compute plan (cost per operator)", isOn: $includeComputePlan)
                 .disabled(isRunning)
         }
         .padding(12)

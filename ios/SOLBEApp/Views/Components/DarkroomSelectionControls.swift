@@ -4,12 +4,13 @@ struct DarkroomPickerRow<Selection: Hashable, Options: View>: View {
     let title: LocalizedStringKey
     @Binding var selection: Selection
     var showsProgress = false
+    var fitSelection = false
     @ViewBuilder var options: () -> Options
 
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .regular))
+                .font(DarkroomFont.item)
                 .foregroundStyle(DarkroomTheme.textPrimary)
             Spacer(minLength: 8)
             if showsProgress {
@@ -19,51 +20,58 @@ struct DarkroomPickerRow<Selection: Hashable, Options: View>: View {
             }
             Picker(title, selection: $selection, content: options)
                 .pickerStyle(.menu)
+                .fixedSize(horizontal: fitSelection, vertical: false)
                 .labelsHidden()
                 .tint(DarkroomTheme.accent)
         }
+        .padding(.vertical, DarkroomTheme.Spacing.rowInset)
     }
 }
 
-/// Hardware-inspired minimal switch (flat anodized chassis, crisp sliding thumb).
 struct DarkroomToggle: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: LocalizedStringKey
     @Binding var isOn: Bool
+    var compact = false
 
     var body: some View {
         Button {
             DarkroomHaptics.tick()
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+            withAnimation(.disclosure(reduceMotion: reduceMotion)) {
                 isOn.toggle()
             }
         } label: {
             HStack(spacing: 12) {
-                Text(title)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(DarkroomTheme.textPrimary)
-                Spacer()
-                ZStack(alignment: isOn ? .trailing : .leading) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isOn ? DarkroomTheme.accent.opacity(0.22) : DarkroomTheme.card)
-                        .frame(width: 38, height: 20)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(
-                                    isOn ? DarkroomTheme.accent.opacity(0.75) : DarkroomTheme.borderStrong,
-                                    lineWidth: 0.75
-                                )
-                        )
-
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(isOn ? DarkroomTheme.accent : DarkroomTheme.textSecondary)
-                        .frame(width: 14, height: 14)
-                        .padding(3)
+                if !compact {
+                    Text(title)
+                        .font(DarkroomFont.item)
+                        .foregroundStyle(DarkroomTheme.textPrimary)
+                    Spacer()
                 }
+                ZStack(alignment: isOn ? .trailing : .leading) {
+                    Rectangle()
+                        .fill(isOn ? DarkroomTheme.accent : Color(white: 106.0 / 255))
+                        .frame(width: 30, height: isOn ? 1.5 : 1)
+
+                    let thumb = RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    thumb.fill(.black)
+                        .blendMode(.destinationOut)
+                        .overlay {
+                            thumb.fill(isOn ? DarkroomTheme.accent : .clear)
+                            thumb.strokeBorder(isOn ? DarkroomTheme.accent : DarkroomTheme.textSecondary, lineWidth: 1.25)
+                        }
+                        .frame(width: 9, height: 9)
+                }
+                .compositingGroup()
+                .frame(width: compact ? DarkroomTheme.Spacing.tap : 38, height: 20, alignment: .trailing)
             }
+            .frame(minHeight: compact ? DarkroomTheme.Spacing.tap : nil)
             .contentShape(Rectangle())
-            .padding(.vertical, 3)
+            .padding(.vertical, compact ? 0 : 3)
         }
         .buttonStyle(.plain)
+        .padding(.vertical, compact ? 0 : DarkroomTheme.Spacing.rowInset)
+        .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isOn ? "On" : "Off")
     }

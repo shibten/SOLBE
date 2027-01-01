@@ -11,9 +11,9 @@ public enum SpectralTablesError: Error, LocalizedError {
         case .missingResource(let name):
             return "Missing bundled spectral resource '\(name)'."
         case .invalidBinaryHeader(let detail):
-            return "Invalid hanatos2025_spectra.bin header: \(detail)"
+            return "Invalid spectral LUT header: \(detail)"
         case .invalidBinaryPayloadSize(let expected, let actual):
-            return "Invalid hanatos2025_spectra.bin size: expected \(expected) bytes, got \(actual)."
+            return "Invalid spectral LUT size: expected \(expected) bytes, got \(actual)."
         }
     }
 }
@@ -70,21 +70,24 @@ public struct HanatosSpectraLUT: Sendable, Equatable {
         floatData[(i * height + j) * channels + wl]
     }
 
-    public static func load(from url: URL) throws -> HanatosSpectraLUT {
+    public static func load(from url: URL, expectedMagic: String = "HS25") throws -> HanatosSpectraLUT {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count >= 16 else {
             throw SpectralTablesError.invalidBinaryHeader("file smaller than 16 bytes")
         }
 
         let magic = String(decoding: data[0..<4], as: UTF8.self)
-        guard magic == "HS25" else {
-            throw SpectralTablesError.invalidBinaryHeader("expected magic HS25, got \(magic)")
+        guard magic == expectedMagic else {
+            throw SpectralTablesError.invalidBinaryHeader("expected magic \(expectedMagic), got \(magic)")
         }
 
         let width = Int(readUInt32LE(data, offset: 4))
         let height = Int(readUInt32LE(data, offset: 8))
         let channels = Int(readUInt32LE(data, offset: 12))
 
+        guard (width, height, channels) == (192, 192, 81) else {
+            throw SpectralTablesError.invalidBinaryHeader("unexpected dimensions")
+        }
         let elementCount = width * height * channels
         let expectedBytes = 16 + elementCount * 2
         guard data.count == expectedBytes else {
@@ -158,6 +161,14 @@ public final class SpectralTables: Sendable {
     public let mallett2019Basis: [[Double]]
     public let illuminants: [String: [Double]]
     public let colorSpaces: [String: ColorSpaceSpec]
+    static let arcticSpectra: HanatosSpectraLUT = {
+        guard let url = SpektrafilmResourceLocator.url(forResource: "arctic2026beta04_spectra", withExtension: "bin", in: .module),
+              let lut = try? HanatosSpectraLUT.load(from: url, expectedMagic: "AR04") else {
+            fatalError("Missing or invalid Arctic reflectance table")
+        }
+        return lut
+    }()
+
     public let hanatos2025Spectra: HanatosSpectraLUT
 
     public init(bundle: Bundle? = nil) throws {

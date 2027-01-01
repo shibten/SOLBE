@@ -40,10 +40,25 @@ struct PreviewCanvasView: View {
                         .gesture(zoomAndPanGesture(in: geo.size))
                         .simultaneousGesture(canvasHoldOriginalGesture)
                         .simultaneousGesture(
-                            TapGesture(count: 2)
-                                .onEnded {
+                            SpatialTapGesture(count: 2)
+                                .onEnded { tap in
                                     if scale > 1.02 {
                                         resetZoomAndPan(animated: true)
+                                    } else {
+                                        let size = geo.size
+                                        let image = displayImage.size
+                                        let fit = min(size.width / image.width, size.height / image.height)
+                                        func shift(_ point: CGFloat, _ span: CGFloat, _ length: CGFloat) -> CGFloat {
+                                            let bound = length * fit / 2
+                                            return 2 * min(bound, max(-bound, span / 2 - point))
+                                        }
+                                        withAnimation(.easeOut(duration: 0.2)) {
+                                            scale = 3
+                                            lastScale = scale
+                                            offset = CGSize(width: shift(tap.location.x, size.width, image.width),
+                                                            height: shift(tap.location.y, size.height, image.height))
+                                            lastOffset = offset
+                                        }
                                     }
                                 }
                         )

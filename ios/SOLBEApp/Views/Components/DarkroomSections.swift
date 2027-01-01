@@ -1,38 +1,95 @@
 import Foundation
 import SwiftUI
 
-/// Architectural hairline-separated section (zero card boxes, zero decorative header icons).
 extension EnvironmentValues {
-    @Entry var controlScroll: ScrollViewProxy? = nil
+    @Entry var showAllAdjustments = false
+}
+
+struct HiddenAdjustmentsNotice: View {
+    @AppStorage("showAllAdjustments") private var showAll = false
+
+    var body: some View {
+        HStack {
+            Text("Hidden adjustments are modified")
+                .foregroundStyle(DarkroomTheme.textSecondary)
+            Spacer()
+            Button("Show") {
+                DarkroomHaptics.tick()
+                showAll = true
+            }
+            .foregroundStyle(DarkroomTheme.accent)
+        }
+        .font(DarkroomFont.note)
+    }
+}
+
+extension Animation {
+    static func disclosure(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.2)
+    }
+}
+
+private struct Folded: ViewModifier {
+    let hidden: Bool
+    @State private var keepContent = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            if !hidden || keepContent {
+                content.transition(.identity)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: hidden ? 0 : nil, alignment: .top)
+        .padding(.horizontal, 16)
+        .clipped()
+        .padding(.horizontal, -16)
+        .allowsHitTesting(!hidden)
+        .accessibilityHidden(hidden)
+        .task(id: hidden) {
+            if hidden && keepContent && !reduceMotion {
+                do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            }
+            keepContent = !hidden
+        }
+    }
+}
+
+private extension View {
+    func folded(_ hidden: Bool) -> some View {
+        modifier(Folded(hidden: hidden))
+    }
 }
 
 struct DarkroomSection<Content: View>: View {
+    private typealias Gap = DarkroomTheme.Spacing
     let title: LocalizedStringKey
-    var systemImage: String? = nil
     var isModified: Bool = false
     var onReset: (() -> Void)? = nil
     var showTopDivider: Bool = true
     /// When set, the title row becomes a disclosure toggle that folds the content away.
     var isCollapsed: Binding<Bool>? = nil
+    var enabled: Binding<Bool>? = nil
     @ViewBuilder let content: () -> Content
 
-    @Environment(\.controlScroll) private var controlScroll
-    @State private var headerID = UUID()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        let hidden = isCollapsed?.wrappedValue ?? !(enabled?.wrappedValue ?? true)
+        VStack(alignment: .leading, spacing: 0) {
             if showTopDivider {
                 Rectangle()
                     .fill(DarkroomTheme.border)
                     .frame(height: 0.5)
-                    .padding(.bottom, 2)
+                    .padding(.bottom, Gap.section)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(spacing: Gap.actions) {
                 if let isCollapsed {
                     Button {
                         DarkroomHaptics.tick()
-                        withAnimation(.easeOut(duration: 0.18)) { isCollapsed.wrappedValue.toggle() }
+                        withAnimation(.disclosure(reduceMotion: reduceMotion)) { isCollapsed.wrappedValue.toggle() }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Image(systemName: "chevron.right")
@@ -47,7 +104,7 @@ struct DarkroomSection<Content: View>: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(minHeight: 36)
+                        .frame(minHeight: Gap.tap)
                         .foregroundStyle(DarkroomTheme.textSecondary)
                         .contentShape(Rectangle())
                     }
@@ -59,37 +116,41 @@ struct DarkroomSection<Content: View>: View {
                         .tracking(1.1)
                         .foregroundStyle(DarkroomTheme.textSecondary)
                 }
-                if isCollapsed == nil { Spacer() }
+                if isCollapsed == nil {
+                    if isModified { ModifiedDot() }
+                    Spacer(minLength: 0)
+                }
                 if isModified, let onReset {
                     Button {
                         DarkroomHaptics.detent()
-                        withAnimation(.easeOut(duration: 0.15)) {
+                        withAnimation(.disclosure(reduceMotion: reduceMotion)) {
                             onReset()
                         }
                     } label: {
-                        Text("Reset")
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                            .tracking(0.4)
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 14))
                             .foregroundStyle(DarkroomTheme.accent)
+                            .frame(width: Gap.tap, height: Gap.tap)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Reset")
                     .transition(.opacity)
                 }
-            }
-            .id(headerID)
-            .onChange(of: isCollapsed?.wrappedValue) { _, collapsed in
-                if collapsed == false {
-                    withAnimation { controlScroll?.scrollTo(headerID, anchor: .top) }
+                if let enabled {
+                    DarkroomToggle(title: title, isOn: enabled, compact: true)
                 }
             }
+            .frame(height: Gap.titleHeight)
 
-            if !(isCollapsed?.wrappedValue ?? false) {
-                VStack(alignment: .leading, spacing: 13) {
-                    content()
-                }
+            VStack(alignment: .leading, spacing: Gap.slider) {
+                content()
             }
+            .padding(.top, Gap.heading)
+            .padding(.bottom, Gap.item)
+            .folded(hidden)
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, hidden ? 0 : -Gap.section)
     }
 }
 
@@ -98,7 +159,7 @@ struct DarkroomGrabber: View {
         Capsule()
             .fill(DarkroomTheme.textSecondary)
             .frame(width: 42, height: 4)
-            .frame(maxWidth: .infinity, minHeight: 24)
+            .frame(maxWidth: .infinity, minHeight: 14)
     }
 }
 
@@ -111,18 +172,18 @@ struct ModifiedDot: View {
 
 /// Minimal collapsible drawer for deep physical parameters.
 struct ExpertDisclosure<Content: View>: View {
+    private typealias Gap = DarkroomTheme.Spacing
     let isModified: Bool
     @State private var isExpanded = false
     @ViewBuilder let content: () -> Content
 
-    @Environment(\.controlScroll) private var controlScroll
-    @State private var headerID = UUID()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 DarkroomHaptics.tick()
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.disclosure(reduceMotion: reduceMotion)) {
                     isExpanded.toggle()
                 }
             } label: {
@@ -138,30 +199,24 @@ struct ExpertDisclosure<Content: View>: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isExpanded ? DarkroomTheme.accent : DarkroomTheme.textSecondary)
                 }
-                .frame(minHeight: 38)
+                .padding(.top, Gap.item)
+                .frame(height: isExpanded ? Gap.expertOpen : Gap.expertClosed, alignment: .top)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .id(headerID)
-            .onChange(of: isExpanded) { _, expanded in
-                if expanded {
-                    withAnimation { controlScroll?.scrollTo(headerID, anchor: .top) }
-                }
-            }
 
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 10) {
-                    content()
-                }
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(DarkroomTheme.borderStrong)
-                        .frame(width: 1)
-                }
-                .transition(.opacity)
+            VStack(alignment: .leading, spacing: Gap.slider) {
+                content()
             }
+            .padding(.leading, Gap.expert)
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(DarkroomTheme.borderStrong)
+                    .frame(width: 1)
+            }
+            .folded(!isExpanded)
         }
-        .padding(.top, 2)
+        .padding(.top, -Gap.slider)
+        .padding(.bottom, isExpanded ? 0 : -Gap.item)
     }
 }

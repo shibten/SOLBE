@@ -441,7 +441,7 @@ extension EditorViewModel {
             ? ImageExporter.autoDownscaledDimensions(width: nativeFilmFrame.width, height: nativeFilmFrame.height)
             : nil
         let isRAWExport = sourceKind.isRAW
-        let exportDecoderLabel = exportRAWDecoderVersion.map { ProRAWDecoder.displayName(forDecoderVersion: $0) }
+        let requestedDecoder = exportRAWDecoderVersion
         // Policy:
         // - Stacked RAW (ProRAW / LinearRaw DNG): default is RAW 8 for both preview and export.
         // - Non-stacked Bayer RAW: upgrades to RAW 9 on export only when a same-family RAW 9 decoder exists
@@ -513,17 +513,13 @@ extension EditorViewModel {
                     LensEmulationEngine.shared.releaseTransientGPUCache()
                 }
 
-                let memoryLongEdge = memorySafetyEnabled
+                let maxLongEdge = memorySafetyEnabled
                     ? Self.exportLongEdgeLimit(
                         nativeWidth: nativeW,
                         nativeHeight: nativeH,
                         lensActive: currentLensSettings.isActive
                     )
                     : nil
-                let bandLongEdge = currentLensSettings.isActive && memorySafetyEnabled
-                    ? OpticalBokehRenderer.edgeBandExportLongEdge(width: nativeW, height: nativeH)
-                    : nil
-                let maxLongEdge = [memoryLongEdge, bandLongEdge].compactMap { $0 }.min()
 
                 var preferLatestDecoder = wantsRAW9OnExport
                 if isRAWExport && wantsRAW9OnExport {
@@ -548,18 +544,19 @@ extension EditorViewModel {
                 let data: Data
                 var depthMapPNG: Data?
 
-                let rawProgressLabel: String = {
-                    if let label = exportDecoderLabel, !label.isEmpty {
-                        return String(localized: "Decoding RAW at full resolution (\(label))…")
-                    }
-                    return preferLatestDecoder
-                        ? String(localized: "Decoding RAW at full resolution (RAW 9)…")
-                        : String(localized: "Decoding RAW at full resolution (RAW 8)…")
-                }()
-                reportProgress(
-                    0.04,
-                    isRAWExport ? rawProgressLabel : String(localized: "Decoding Photo…")
-                )
+                let decoding = String(localized: "Decoding RAW at full resolution…")
+                var decoder: String?
+                func reportDecoder(_ version: String?) {
+                    guard let version, isRAWExport else { return }
+                    let label = ProRAWDecoder.displayName(forDecoderVersion: version)
+                    decoder = label
+                    reportProgress(0.04, String(localized: "Decoding RAW at full resolution (\(label))…"))
+                }
+                if isRAWExport && (preferLatestDecoder || !wantsRAW9OnExport), let requestedDecoder {
+                    reportDecoder(requestedDecoder)
+                } else {
+                    reportProgress(0.04, isRAWExport ? decoding : String(localized: "Decoding Photo…"))
+                }
 
                 let gpuDevice: MTLDevice? = (!digestedExportParams.io.crop
                     && digestedExportParams.io.upscaleFactor == 1.0
@@ -577,6 +574,7 @@ extension EditorViewModel {
                             maxLongEdge: maxLongEdge,
                             preferLatestDecoder: preferLatestDecoder
                         )
+                        reportDecoder(decoded.decoderVersion)
                         guard let dngApplier, !dngApplier.isIdentity else { return (decoded.texture, decoded.metadata) }
                         let texture = try dngApplier.apply(to: decoded.texture, engine: MetalEngine(device: gpuDevice))
                         return (texture, decoded.metadata)
@@ -679,6 +677,7 @@ extension EditorViewModel {
                                     preferLatestDecoder: preferLatestDecoder,
                                     rawInDisplayP3: dngApplier != nil
                                 )
+                                reportDecoder(decoded.decoderVersion)
                                 metadata = decoded.metadata
                                 decodedInputColorSpace = decoded.inputColorSpace
                                 decodedInputCCTF = decoded.inputCCTFDecoding
@@ -825,9 +824,10 @@ extension EditorViewModel {
                         try ImageExporter.exportData(buffer: finalBuffer, options: options)
                     }
                 }
-                return ExportRenderOutput(data: data, width: outWidth, height: outHeight, depthMapPNG: depthMapPNG)
+                return ExportRenderOutput(data: data, width: outWidth, height: outHeight, depthMapPNG: depthMapPNG, decoder: decoder)
             }
             try Task.checkCancellation()
+            if let decoder = output.decoder { lastExportTelemetryLog = "Decoder: " + decoder }
             exportSucceeded = true
         } catch {
             if case MetalEngineError.backgroundExecutionNotPermitted = error {
@@ -863,6 +863,12 @@ extension EditorViewModel {
         lensActive: Bool
     ) -> Int? {
         guard nativeWidth > 0, nativeHeight > 0 else { return nil }
+        let band = lensActive ? OpticalBokehRenderer.edgeBandExportLongEdge(width: nativeWidth, height: nativeHeight) : nil
+        let memory = memoryLimit(nativeWidth: nativeWidth, nativeHeight: nativeHeight, lensActive: lensActive)
+        return [band, memory].compactMap { $0 }.min()
+    }
+
+    nonisolated private static func memoryLimit(nativeWidth: Int, nativeHeight: Int, lensActive: Bool) -> Int? {
         let available = Double(os_proc_available_memory())
         // 0 means the limit is unknown (e.g. simulator); do not reduce then.
         guard available > 0 else { return nil }
@@ -888,32 +894,53 @@ extension EditorViewModel {
         return candidates.first { estimate(longEdge: Double($0)) <= budget } ?? smallest
     }
 
+    func discardPendingSave() {
+        pendingSave?.discard()
+        pendingSave = nil
+    }
+
     func exportAndSaveToPhotos(
         format: ExportFormat,
         colorSpace: ExportColorSpace,
         quality: Double,
         autoDownscaleHighRes: Bool = false,
         memorySafetyEnabled: Bool,
-        includeDepthMap: Bool = false
+        includeDepthMap: Bool = false,
+        retry: Bool = false
     ) async throws {
         try await withExportLock { memorySampler in
-            let output = try await exportFullResolutionData(
-                format: format,
-                colorSpace: colorSpace,
-                quality: quality,
-                autoDownscaleHighRes: autoDownscaleHighRes,
-                memorySafetyEnabled: memorySafetyEnabled,
-                includeDepthMap: includeDepthMap,
-                memorySampler: memorySampler
-            )
-            // Do not accept cancellation once the first Photos transaction can commit.
-            try Task.checkCancellation()
+            if !retry {
+                discardPendingSave()
+                try await ImageExporter.requestAddPermission()
+                try Task.checkCancellation()
+                let output = try await exportFullResolutionData(
+                    format: format,
+                    colorSpace: colorSpace,
+                    quality: quality,
+                    autoDownscaleHighRes: autoDownscaleHighRes,
+                    memorySafetyEnabled: memorySafetyEnabled,
+                    includeDepthMap: includeDepthMap,
+                    memorySampler: memorySampler
+                )
+                pendingSave = try await Self.runDetached(priority: .userInitiated) {
+                    PendingPhotoSave(data: output.data, format: format, depth: output.depthMapPNG,
+                                     url: ImportStagingStore.makeExportFileURL(format: format))
+                }
+            }
+            if Task.isCancelled {
+                if !retry { discardPendingSave() }
+                throw CancellationError()
+            }
+            guard var pending = pendingSave else { throw EditorError.photoDataUnavailable }
             exportPhase = .saving
             memorySampler.markStage("Save", category: .save)
             updateExportProgress(0.97, stage: String(localized: "Saving to Photos…"))
-            try await ImageExporter.saveToPhotoLibrary(data: output.data, format: format)
-            if let depthPNG = output.depthMapPNG {
-                try await ImageExporter.saveToPhotoLibrary(data: depthPNG, format: .png16)
+            do {
+                try await pending.save { try await ImageExporter.saveToPhotoLibrary(data: $0, format: $1) }
+                pendingSave = nil
+            } catch {
+                pendingSave = pending
+                throw error
             }
             updateExportProgress(1.0, stage: String(localized: "Done"))
         }
@@ -928,6 +955,7 @@ extension EditorViewModel {
         includeDepthMap: Bool = false
     ) async throws -> [URL] {
         try await withExportLock { memorySampler in
+            discardPendingSave()
             let output = try await exportFullResolutionData(
                 format: format,
                 colorSpace: colorSpace,

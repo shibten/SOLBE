@@ -105,6 +105,8 @@ extension MetalEngine {
         sensitivity: [[Double]]
     ) throws -> (tex: MTLTexture, table: SpectralUpsampling.TCLookupTable) {
         let key = [
+            params.settings.rgbToRawMethod,
+            params.settings.adaptation(for: params.film).sceneIlluminant,
             params.film.info.stock,
             "\(params.camera.filterUV)",
             "\(params.camera.filterIR)",
@@ -121,11 +123,7 @@ extension MetalEngine {
         }
         lock.unlock()
 
-        let adaptation = params.film.hanatos2025Adaptation(
-            spectralGaussianBlur: params.settings.spectralGaussianBlur,
-            applyWindow: params.settings.applyHanatos2025AdaptationWindow,
-            applySurface: params.settings.applyHanatos2025AdaptationSurface
-        )
+        let adaptation = params.settings.adaptation(for: params.film)
         let lut = SpectralUpsampling.computeHanatos2025TCLut(
             sensitivity: sensitivity,
             adaptation: adaptation,
@@ -681,16 +679,12 @@ extension MetalEngine {
         cachedTCLut: SpectralUpsampling.TCLookupTable? = nil
     ) -> [Double] {
         let raw: DoubleImage
-        if params.settings.rgbToRawMethod == "hanatos2025" {
+        if params.settings.usesTC {
             let tcLut: SpectralUpsampling.TCLookupTable
             if let cachedTCLut {
                 tcLut = cachedTCLut
             } else {
-                let adaptation = params.film.hanatos2025Adaptation(
-                    spectralGaussianBlur: params.settings.spectralGaussianBlur,
-                    applyWindow: params.settings.applyHanatos2025AdaptationWindow,
-                    applySurface: params.settings.applyHanatos2025AdaptationSurface
-                )
+                let adaptation = params.settings.adaptation(for: params.film)
                 tcLut = SpectralUpsampling.computeHanatos2025TCLut(
                     sensitivity: sensitivity,
                     adaptation: adaptation,
@@ -702,7 +696,7 @@ extension MetalEngine {
                 sensitivity: sensitivity,
                 colorSpace: "sRGB",
                 applyCCTFDecoding: false,
-                referenceIlluminant: params.film.info.referenceIlluminant,
+                referenceIlluminant: params.settings.adaptation(for: params.film).sceneIlluminant,
                 tcLut: tcLut
             )
         } else {

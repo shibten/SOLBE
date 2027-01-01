@@ -13,6 +13,7 @@ struct DarkroomRootView: View {
         let snapshot: EditorViewModel.LensStudioInputSnapshot
     }
 
+    @AppStorage("showAllAdjustments") private var showAll = false
     @State private var selectedTab: DarkroomTab = .film
     @State private var showingPresets = false
     @State private var showPhotosPicker = false
@@ -53,6 +54,7 @@ struct DarkroomRootView: View {
         .overlay(alignment: .bottom) {
             PresetPanel(viewModel: viewModel, showing: $showingPresets)
         }
+        .environment(\.showAllAdjustments, showAll)
         .onChange(of: isFullscreenPreview) { _, full in
             if full { showingPresets = false }
         }
@@ -171,6 +173,8 @@ struct DarkroomRootView: View {
         }
         return DarkroomGrabber()
             .background(DarkroomTheme.panel)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .onChanged { value in
@@ -182,6 +186,8 @@ struct DarkroomRootView: View {
                     settle(dividerMotion.height + coast, velocity: velocity)
                 })
             .onTapGesture(count: 2) { settle(height * 0.49) }
+            .padding(.top, -8)
+            .padding(.bottom, -10)
             .accessibilityLabel("Preview height")
             .accessibilityValue(Text("\(Int(previewFraction * 100))%"))
             .accessibilityAdjustableAction { direction in
@@ -215,6 +221,10 @@ struct DarkroomRootView: View {
                     Task { await viewModel.loadSampleChart() }
                 } label: {
                     Label("Test Chart", systemImage: "photo")
+                }
+                Divider()
+                Toggle(isOn: $showAll) {
+                    Label("Show All Adjustments", systemImage: "slider.horizontal.3")
                 }
                 Divider()
                 Button {

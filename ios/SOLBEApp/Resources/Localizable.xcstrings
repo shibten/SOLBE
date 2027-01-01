@@ -1,6 +1,167 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Decoding RAW at full resolution…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decoding RAW at full resolution…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAWをフル解像度で現像中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在以完整分辨率解码 RAW…"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开设置"
+          }
+        }
+      }
+    },
+    "Retry Save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry Save"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度保存"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新保存"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "破棄"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "丢弃"
+          }
+        }
+      }
+    },
+    "Photo saved. Only the depth map failed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo saved. Only the depth map failed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真は保存済みです。深度マップだけ保存できませんでした。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片已保存，仅深度图保存失败。"
+          }
+        }
+      }
+    },
+    "Could not save to Photos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save to Photos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真に保存できませんでした。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存到照片。"
+          }
+        }
+      }
+    },
+    "Coupler limit reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupler limit reached"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カプラーの上限に達しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到成色剂上限"
+          }
+        }
+      }
+    },
     "Include RAW Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -1045,22 +1206,7 @@
         }
       }
     },
-    "Tone contrast is available for direct negative scans.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "トーンコントラストはデジタルネガスキャン専用です。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "色调对比度仅适用于负片直扫。"
-          }
-        }
-      }
-    },
+
     "Direct scans require a scanner. None is available for prints.": {
       "localizations": {
         "ja": {
@@ -1828,52 +1974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已启用"
-          }
-        }
-      }
-    },
-    "Adaptation Surface": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adaptation Surface"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "適合サーフェス"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自适应曲面"
-          }
-        }
-      }
-    },
-    "Adaptation Window": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adaptation Window"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "適合ウィンドウ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自适应窗口"
           }
         }
       }
@@ -4011,48 +4111,26 @@
         }
       }
     },
-    "Enable DIR Couplers": {
+
+    "Diffusion Filter": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable DIR Couplers"
+            "value": "Diffusion Filter"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DIRカプラーを有効にする"
+            "value": "拡散フィルター"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启用 DIR 成色剂"
-          }
-        }
-      }
-    },
-    "Enable Diffusion Filter": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable Diffusion Filter"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拡散フィルターを有効にする"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用柔光滤镜"
+            "value": "柔光滤镜"
           }
         }
       }
@@ -4080,52 +4158,8 @@
         }
       }
     },
-    "Enable Grain": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable Grain"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "粒子を有効にする"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用颗粒"
-          }
-        }
-      }
-    },
-    "Enable Halation": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable Halation"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ハレーションを有効にする"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用光晕"
-          }
-        }
-      }
-    },
+
+
     "Encoding %@ (%lld × %lld)…": {
       "extractionState": "manual",
       "localizations": {
@@ -4195,25 +4229,25 @@
         }
       }
     },
-    "Enlarger Diffusion Filter": {
+    "Arctic 2026 (beta)": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enlarger Diffusion Filter"
+            "value": "Arctic 2026 (beta)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "引伸機拡散フィルター"
+            "value": "Arctic 2026 (beta)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "放大机柔光滤镜"
+            "value": "Arctic 2026 (beta)"
           }
         }
       }
@@ -6492,29 +6526,6 @@
         }
       }
     },
-    "LUT Resolution": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LUT Resolution"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LUT解像度"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "LUT 分辨率"
-          }
-        }
-      }
-    },
     "LaMa (hidden background fill)": {
       "extractionState": "manual",
       "localizations": {
@@ -7644,48 +7655,48 @@
         }
       }
     },
-    "Optical Character": {
+    "玉ボケの描き直し（書き出しのみ）": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optical Character"
+            "value": "Redraw Bokeh Highlights (Export Only)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "光学特性"
+            "value": "玉ボケの描き直し（書き出しのみ）"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "光学特性"
+            "value": "重绘散景光斑（仅导出）"
           }
         }
       }
     },
-    "Optics & Sharpening": {
+    "Show": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optics & Sharpening"
+            "value": "Show"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "光学・シャープネス"
+            "value": "表示"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "光学与锐化"
+            "value": "显示"
           }
         }
       }
@@ -8005,25 +8016,25 @@
         }
       }
     },
-    "Preflash": {
+    "Hidden adjustments are modified": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preflash"
+            "value": "Hidden adjustments are modified"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プリフラッシュ"
+            "value": "非表示の調整に変更あり"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "预闪"
+            "value": "隐藏的调整项已修改"
           }
         }
       }
@@ -9342,25 +9353,25 @@
         }
       }
     },
-    "Sensor & Gamut": {
+    "Show All Adjustments": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sensor & Gamut"
+            "value": "Show All Adjustments"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "センサー・色域"
+            "value": "すべての調整項目を表示"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "传感器与色域"
+            "value": "显示所有调整项"
           }
         }
       }
@@ -9577,29 +9588,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "空间尺度"
-          }
-        }
-      }
-    },
-    "Spectral Gaussian Blur": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spectral Gaussian Blur"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分光ガウスぼかし"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "光谱高斯模糊"
           }
         }
       }
@@ -11152,22 +11140,7 @@
         }
       }
     },
-    "Chroma NR (Grain Control)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "色ノイズ低減（粒子制御）"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "色度降噪（颗粒控制）"
-          }
-        }
-      }
-    },
+
     "Chroma NR Amount": {
       "localizations": {
         "ja": {
@@ -11200,22 +11173,7 @@
         }
       }
     },
-    "Unsharp Mask (Luma)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アンシャープマスク（輝度）"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "锐化遮罩（亮度）"
-          }
-        }
-      }
-    },
+
     "USM Sigma (µm)": {
       "localizations": {
         "ja": {

@@ -238,6 +238,7 @@ final class EditorViewModel {
 
     /// The editor owns the task through rendering, cancellation and the Photos commit.
     enum ExportPhase { case idle, running, cancelling, saving }
+    var pendingSave: PendingPhotoSave?
     var exportPhase: ExportPhase = .idle
     var isExporting: Bool { exportPhase != .idle }
     @ObservationIgnored var exportTask: Task<Void, Never>?

@@ -22,6 +22,7 @@ let package = Package(
             resources: [
                 .process("Resources/SpektrafilmShaders.metal"),
                 .copy("Resources/filters"),
+                .copy("Resources/arctic2026beta04_spectra.bin"),
                 .copy("Resources/hanatos2025_spectra.bin"),
                 .copy("Resources/profiles"),
                 .copy("Resources/spectral_tables.json"),

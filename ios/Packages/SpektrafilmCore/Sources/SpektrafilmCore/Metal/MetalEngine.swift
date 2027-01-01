@@ -267,7 +267,7 @@ public final class MetalEngine: @unchecked Sendable {
         )
 
         let effectiveSensitivity = computeEffectiveSensitivity(params: params)
-        let tcLUTPair: (tex: MTLTexture, table: SpectralUpsampling.TCLookupTable)? = (params.settings.rgbToRawMethod == "hanatos2025")
+        let tcLUTPair: (tex: MTLTexture, table: SpectralUpsampling.TCLookupTable)? = (params.settings.usesTC)
             ? try getOrBuildTCLUTTexture(params: params, sensitivity: effectiveSensitivity)
             : nil
         let tcLUTTex = tcLUTPair?.tex

@@ -1,3 +1,18 @@
+SOLBE 1.2.2 — 2027-01-02
+
+Reorganized adjustment controls to show primary controls by default and reveal the rest via Show All Adjustments in the Import menu (off by default). Hidden non-default settings stay active and show a notice with a reveal button in their tab.
+Moved aperture, In-Focus Aberration, vignetting, and Export Depth to the front of the lens screen, and moved the remaining optical controls under Expert.
+Moved the grain, halation, and DIR coupler toggles onto their section header rows, replaced Reset text with an arrow icon, updated toggle styling and spacing, and changed expanding sections to grow downward without auto-scrolling.
+Narrowed the preview-controls divider bar while widening its grab area to 32 pt.
+Added Arctic 2026 (beta) as a spectral upsampling option on the Film tab when Show All Adjustments is enabled. Hanatos 2025 remains the default, and Arctic 2026 (beta) aligns grays with the default method.
+Updated double-tap on the preview to zoom 3x at the tapped point.
+Added retry, share, and discard options when saving to Photos fails, keeping the rendered image instead of discarding it.
+Added per-stock upper limits to DIR coupler strength, fixing density breakdown when pushed too high.
+Fixed export dimensions to match actual output when Memory Safety Limit is on, and updated the export log to display the actual RAW decoder version.
+Removed unused spectral settings: Adaptation Window, Adaptation Surface, Spectral Gaussian Blur, and LUT Resolution. Older presets with those values ignore them and render with defaults.
+Photo rendering is unchanged from 1.2.1 for the same settings, except for settings above the new DIR coupler cap or older presets that changed the removed spectral settings.
+Previously imported .aar files continue to work.
+
 SOLBE 1.2.1 — 2027-01-01
 
 Lowered the bottom tab bar by 20 pt in portrait orientation on iPhones with a Home Indicator to tighten the bottom margin, giving the controls area more space.

@@ -31,9 +31,10 @@ extension EditorViewModel {
         let def = activeProRAWDefaults
         let proRAWParams = activeProRAWParams
         return proRAWParams.localToneMapAmount != def.localToneMapAmount
-            || proRAWParams.boostAmount != def.boostAmount
-            || proRAWParams.boostShadowAmount != def.boostShadowAmount
-            || proRAWParams.extendedDynamicRangeAmount != def.extendedDynamicRangeAmount
+            || proRAWParams.saturation != def.saturation
+            || proRAWParams.vibrance != def.vibrance
+            || proRAWParams.noiseReduction != def.noiseReduction
+            || proRAWParams.hasHiddenRAWChanges(from: def)
     }
 
     var isProRAWToneAndWhiteBalanceModified: Bool {
@@ -42,22 +43,14 @@ extension EditorViewModel {
         return isProRAWExpertModified || proRAWParams.exposureEV != def.exposureEV
             || proRAWParams.temperature != nil
             || proRAWParams.tint != nil
-            || proRAWParams.saturation != def.saturation
-            || proRAWParams.vibrance != def.vibrance
-    }
-
-    var isProRAWSensorModified: Bool {
-        guard sourceKind.isRAW else { return false }
-        let def = activeProRAWDefaults
-        let proRAWParams = activeProRAWParams
-        return proRAWParams.isGamutMappingEnabled != def.isGamutMappingEnabled
-            || proRAWParams.noiseReduction != def.noiseReduction
     }
 
     func resetProRAWToneAndWhiteBalanceSection() {
         params.camera.autoExposureMethod = CameraParams().autoExposureMethod
         let def = activeProRAWDefaults
         var updated = activeProRAWParams
+        updated.noiseReduction = def.noiseReduction
+        updated.isGamutMappingEnabled = def.isGamutMappingEnabled
         updated.localToneMapAmount = def.localToneMapAmount
         updated.boostAmount = def.boostAmount
         updated.boostShadowAmount = def.boostShadowAmount
@@ -70,14 +63,6 @@ extension EditorViewModel {
         var camera = params.camera
         camera.autoExposure = false
         updateRAWExposureControls(decodeParams: updated, camera: camera, forBypass: bypassFilmSimulation)
-    }
-
-    func resetProRAWSensorSection() {
-        let def = activeProRAWDefaults
-        var updated = activeProRAWParams
-        updated.isGamutMappingEnabled = def.isGamutMappingEnabled
-        updated.noiseReduction = def.noiseReduction
-        activeProRAWParams = updated
     }
 
     // Film sections
@@ -94,9 +79,6 @@ extension EditorViewModel {
         let defSettings = SettingsParams()
         return params.camera.lensBlurUM != defCam.lensBlurUM
             || params.settings.rgbToRawMethod != defSettings.rgbToRawMethod
-            || params.settings.applyHanatos2025AdaptationWindow != defSettings.applyHanatos2025AdaptationWindow
-            || params.settings.applyHanatos2025AdaptationSurface != defSettings.applyHanatos2025AdaptationSurface
-            || params.settings.spectralGaussianBlur != defSettings.spectralGaussianBlur
     }
 
     func resetFilmExposureSection() {
@@ -115,31 +97,32 @@ extension EditorViewModel {
         var updated = params
         updated.camera.lensBlurUM = defCam.lensBlurUM
         updated.settings.rgbToRawMethod = defSettings.rgbToRawMethod
-        updated.settings.applyHanatos2025AdaptationWindow = defSettings.applyHanatos2025AdaptationWindow
-        updated.settings.applyHanatos2025AdaptationSurface = defSettings.applyHanatos2025AdaptationSurface
-        updated.settings.spectralGaussianBlur = defSettings.spectralGaussianBlur
         params = updated
     }
 
     // Effects sections
     var isGrainModified: Bool {
-        params.filmRender.grain.active != baselineParamsForCurrentStocks().filmRender.grain.active || isGrainExpertModified
+        let grain = params.filmRender.grain
+        let base = baselineParamsForCurrentStocks().filmRender.grain
+        return grain.active != base.active || grain.agxParticleAreaUM2 != base.agxParticleAreaUM2 || isGrainExpertModified
     }
 
     var isGrainExpertModified: Bool {
-        let grain = params.filmRender.grain
-        let defaults = baselineParamsForCurrentStocks().filmRender.grain
-        return grain.agxParticleAreaUM2 != defaults.agxParticleAreaUM2
-            || grain.sublayersActive != defaults.sublayersActive
+        params.filmRender.grain.sublayersActive != baselineParamsForCurrentStocks().filmRender.grain.sublayersActive
     }
 
     var isHalationModified: Bool {
-        params.filmRender.halation.active != baselineParamsForCurrentStocks().filmRender.halation.active || isHalationExpertModified
+        let value = params.filmRender.halation
+        let base = baselineParamsForCurrentStocks().filmRender.halation
+        return value.active != base.active || value.halationAmount != base.halationAmount
+            || value.scatterAmount != base.scatterAmount || isHalationExpertModified
     }
 
     var isHalationExpertModified: Bool {
         var value = params.filmRender.halation
         let base = baselineParamsForCurrentStocks().filmRender.halation
+        value.halationAmount = base.halationAmount
+        value.scatterAmount = base.scatterAmount
         value.active = base.active
         value.scatterTailWeight = base.scatterTailWeight
         value.halationStrength = base.halationStrength
@@ -147,12 +130,16 @@ extension EditorViewModel {
     }
 
     var isDirCouplersModified: Bool {
-        params.filmRender.dirCouplers.active != baselineParamsForCurrentStocks().filmRender.dirCouplers.active || isDirCouplersExpertModified
+        let value = params.filmRender.dirCouplers
+        let base = baselineParamsForCurrentStocks().filmRender.dirCouplers
+        return value.active != base.active || value.amount != base.amount
+            || value.inhibitionInterlayer != base.inhibitionInterlayer || isDirCouplersExpertModified
     }
 
     var isDirCouplersExpertModified: Bool {
         var value = params.filmRender.dirCouplers
         let base = baselineParamsForCurrentStocks().filmRender.dirCouplers
+        value.inhibitionInterlayer = base.inhibitionInterlayer
         value.active = base.active
         value.gammaInterlayerRToGB = base.gammaInterlayerRToGB
         value.gammaInterlayerGToRB = base.gammaInterlayerGToRB
@@ -161,14 +148,14 @@ extension EditorViewModel {
     }
 
     var isCameraDiffusionModified: Bool {
-        let filter = params.camera.diffusionFilter
-        return filter.active || filter.filterFamily != DiffusionFilterParams().filterFamily || isCameraDiffusionExpertModified
+        params.camera.diffusionFilter != DiffusionFilterParams()
     }
 
     var isCameraDiffusionExpertModified: Bool {
         var value = params.camera.diffusionFilter
         let base = DiffusionFilterParams()
         value.active = base.active
+        value.strength = base.strength
         value.filterFamily = base.filterFamily
         return value != base
     }
@@ -225,7 +212,12 @@ extension EditorViewModel {
 
     var isPrintExposureExpertModified: Bool {
         let def = EnlargerParams()
-        return params.enlarger.printExposureCompensation != def.printExposureCompensation
+        var morph = params.printRender.densityCurvesMorph
+        let base = baselineParamsForCurrentStocks().printRender.densityCurvesMorph
+        morph.gammaFactor = base.gammaFactor
+        morph.gammaFactorFast = base.gammaFactorFast
+        morph.gammaFactorSlow = base.gammaFactorSlow
+        return isPrintPreflashModified || morph != base || params.enlarger.printExposureCompensation != def.printExposureCompensation
             || params.enlarger.normalizePrintExposure != def.normalizePrintExposure
     }
 
@@ -235,23 +227,23 @@ extension EditorViewModel {
             || params.enlarger.preflashMFilterShift != 0.0
     }
 
-    var isPrintGlareAndOpticsModified: Bool {
-        let base = baselineParamsForCurrentStocks()
-        return params.printRender.glare.active != base.printRender.glare.active || isPrintGlareExpertModified
+    var isPrintGlareModified: Bool {
+        params.printRender.glare != baselineParamsForCurrentStocks().printRender.glare
     }
 
-    var isPrintGlareExpertModified: Bool {
-        let base = baselineParamsForCurrentStocks()
-        var optics = params.printRender
-        optics.glare.active = base.printRender.glare.active
-        optics.densityCurvesMorph.gammaFactor = base.printRender.densityCurvesMorph.gammaFactor
-        optics.densityCurvesMorph.gammaFactorFast = base.printRender.densityCurvesMorph.gammaFactorFast
-        optics.densityCurvesMorph.gammaFactorSlow = base.printRender.densityCurvesMorph.gammaFactorSlow
-        return optics != base.printRender
-            || params.enlarger.diffusionFilter != DiffusionFilterParams()
+    var isEnlargerModified: Bool {
+        params.enlarger.diffusionFilter != DiffusionFilterParams() || isEnlargerExpertModified
+    }
+
+    var isEnlargerExpertModified: Bool {
+        var filter = params.enlarger.diffusionFilter
+        let base = DiffusionFilterParams()
+        filter.active = base.active
+        filter.filterFamily = base.filterFamily
+        filter.strength = base.strength
+        return filter != base
             || params.enlarger.lensBlurUM != EnlargerParams.referenceLensBlurUM
             || params.enlarger.paperBlurUM != EnlargerParams.referencePaperBlurUM
-            || params.settings.lutResolution != SettingsParams().lutResolution
     }
 
     func resetPrintFiltrationSection() {
@@ -272,33 +264,24 @@ extension EditorViewModel {
         let def = EnlargerParams()
         var updated = params
         updated.enlarger.printExposure = def.printExposure
-        updated.printRender.densityCurvesMorph.gammaFactor = 1.0
-        updated.printRender.densityCurvesMorph.gammaFactorFast = 1.0
-        updated.printRender.densityCurvesMorph.gammaFactorSlow = 1.0
+        updated.printRender.densityCurvesMorph = baselineParamsForCurrentStocks().printRender.densityCurvesMorph
         updated.enlarger.printExposureCompensation = def.printExposureCompensation
         updated.enlarger.normalizePrintExposure = def.normalizePrintExposure
-        params = updated
-    }
-
-    func resetPrintPreflashSection() {
-        var updated = params
         updated.enlarger.preflashExposure = 0.0
         updated.enlarger.preflashYFilterShift = 0.0
         updated.enlarger.preflashMFilterShift = 0.0
         params = updated
     }
 
-    func resetPrintGlareAndOpticsSection() {
-        let base = baselineParamsForCurrentStocks()
+    func resetPrintGlareSection() {
+        params.printRender.glare = baselineParamsForCurrentStocks().printRender.glare
+    }
+
+    func resetEnlargerSection() {
         var updated = params
-        updated.printRender = base.printRender
-        updated.printRender.densityCurvesMorph.gammaFactor = params.printRender.densityCurvesMorph.gammaFactor
-        updated.printRender.densityCurvesMorph.gammaFactorFast = params.printRender.densityCurvesMorph.gammaFactorFast
-        updated.printRender.densityCurvesMorph.gammaFactorSlow = params.printRender.densityCurvesMorph.gammaFactorSlow
         updated.enlarger.diffusionFilter = DiffusionFilterParams()
         updated.enlarger.lensBlurUM = EnlargerParams.referenceLensBlurUM
         updated.enlarger.paperBlurUM = EnlargerParams.referencePaperBlurUM
-        updated.settings.lutResolution = SettingsParams().lutResolution
         params = updated
     }
 
@@ -322,8 +305,7 @@ extension EditorViewModel {
 
     var isScannerToneModified: Bool {
         let def = ScannerParams()
-        let defOptics = params.defaultScannerOptics
-        return params.scanner.autoLevels != defOptics.autoLevels
+        return isScannerOpticsModified
             || params.scanner.whiteLevelShift != def.whiteLevelShift
             || params.scanner.blackLevelShift != def.blackLevelShift
             || params.scanner.toneContrast != def.toneContrast
@@ -341,16 +323,10 @@ extension EditorViewModel {
         let def = ScannerParams()
         var updated = params
         let defOptics = updated.defaultScannerOptics
-        updated.scanner.autoLevels = defOptics.autoLevels
+        updated.scanner.optics = defOptics
         updated.scanner.whiteLevelShift = def.whiteLevelShift
         updated.scanner.blackLevelShift = def.blackLevelShift
         updated.scanner.toneContrast = def.toneContrast
-        params = updated
-    }
-
-    func resetScannerOpticsSection() {
-        var updated = params
-        updated.scanner.optics = updated.defaultScannerOptics
         params = updated
     }
 

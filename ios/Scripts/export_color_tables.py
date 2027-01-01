@@ -8,10 +8,30 @@ Run with:
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import shutil
 import struct
 from pathlib import Path
+
+def export_arctic(path: Path) -> None:
+    data = path.read_bytes()
+    # Pinned NumPy v1 file, 128-byte header followed by contiguous little-endian FP16.
+    if hashlib.sha256(data).hexdigest() != "cf5b3dafad6470cdd3981038149374c967820654b94142332808681d364083a6":
+        raise ValueError("Unexpected Arctic 2026 beta 04 reflectance table")
+    target = Path(__file__).resolve().parents[1] / "Packages/SpektrafilmCore/Sources/SpektrafilmCore/Resources"
+    (target / "arctic2026beta04_spectra.bin").write_bytes(struct.pack("<4sIII", b"AR04", 192, 192, 81) + data[128:])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--arctic", type=Path)
+    args = parser.parse_args()
+    if args.arctic:
+        export_arctic(args.arctic)
+        raise SystemExit
+
 
 import colour
 import numpy as np

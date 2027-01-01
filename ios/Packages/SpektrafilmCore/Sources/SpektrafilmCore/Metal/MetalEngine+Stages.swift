@@ -25,8 +25,8 @@ extension MetalEngine {
         let cctfType = cctfCode(for: params.io.inputColorSpace)
         let applyDecode: UInt32 = params.io.inputCCTFDecoding ? 1 : 0
 
-        if params.settings.rgbToRawMethod == "hanatos2025", let tcLUT = tcLUTTex {
-            let illuXY = Illuminants.illuminantXY(params.film.info.referenceIlluminant)
+        if params.settings.usesTC, let tcLUT = tcLUTTex {
+            let illuXY = Illuminants.illuminantXY(params.settings.adaptation(for: params.film).sceneIlluminant)
             let mat = ColorSpace.rgbToXYZMatrix(
                 colorSpace: params.io.inputColorSpace,
                 illuminantXY: illuXY,
@@ -218,11 +218,11 @@ extension MetalEngine {
         swap(&texA, &texB)
 
         // DIR couplers
-        if params.filmRender.dirCouplers.active, let logRawTex = texLogRaw {
-            let dc = params.filmRender.dirCouplers
+        let dc = Couplers.limited(params.filmRender.dirCouplers, curves: normalizedCurves,
+                                  exposure: logExp, positive: params.film.isPositive)
+        if dc.active, let logRawTex = texLogRaw {
             let isPositive = params.film.isPositive
-            var M = Couplers.computeDirCouplersMatrix(dc)
-            M = Mat3x3(M.r0 * dc.amount, M.r1 * dc.amount, M.r2 * dc.amount)
+            let M = Couplers.effectiveMatrix(dc)
 
             let curves0 = Couplers.computeDensityCurvesBeforeDirCouplers(
                 densityCurves: normalizedCurves,
@@ -333,7 +333,7 @@ extension MetalEngine {
                 texA: &texA,
                 texB: &texB,
                 grain: params.filmRender.grain,
-                dirCouplers: params.filmRender.dirCouplers,
+                dirCouplers: dc,
                 filmStock: params.film.info.stock,
                 normalizedCurves: normalizedCurves,
                 densityCurvesLayers: params.film.data.densityCurvesLayers,

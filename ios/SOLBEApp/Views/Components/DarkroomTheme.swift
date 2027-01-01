@@ -4,6 +4,24 @@ import SwiftUI
 /// Designed to avoid chromatic cast during photo color grading while reserving
 /// a single vermilion-orange needle accent for active indicators and modified values.
 enum DarkroomTheme {
+    enum Spacing {
+        static let section: CGFloat = 14
+        static let titleHeight: CGFloat = 20
+        static let heading: CGFloat = 12
+        static let actions: CGFloat = 12
+        static let item: CGFloat = 20
+        static let slider: CGFloat = 8
+        static let label: CGFloat = 8
+        static let pads: CGFloat = 10
+        static let expert: CGFloat = 10
+        static let tap: CGFloat = 44
+        static let rowInset: CGFloat = 3
+        static let scanTop: CGFloat = 6
+        static let scanBottom: CGFloat = 2
+        static let expertClosed: CGFloat = 56
+        static let expertOpen: CGFloat = 49
+    }
+
     static let background = Color(white: 10 / 255)
     static let panel = Color(white: 18 / 255)
     static let card = Color(white: 27 / 255)
@@ -23,6 +41,7 @@ enum DarkroomTheme {
 /// Shared text roles. Fixed sizes, like the rest of the panel UI; text styles such as `.caption`
 /// follow Dynamic Type and would not match the neighbouring labels.
 enum DarkroomFont {
+    static let item = Font.system(size: 12, weight: .medium)
     static let section = Font.system(size: 11.5, weight: .semibold)
     static let note = Font.system(size: 11)
     static let action = Font.system(size: 12.5, weight: .semibold)
