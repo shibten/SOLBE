@@ -12,16 +12,14 @@ The film engine is a Swift and Metal port of [spektrafilm](https://github.com/an
 
 ## Additional files
 
-Load a photo first, open the lens screen, and import each archive from Files. Exporting with bokeh needs all four:
+Open a photo and import the archives from Files on the lens screen.
 
-- `lenspacks_hc3.aar` (on Releases): Hasselblad HC 50 II, 80 and 150 lens data
-- `lama_w1.aar` (on Releases): LaMa background inpainting model used during export
-- `depthpro2-s_w1.aar` (not distributed, non-commercial research only): Depth Pro 2 S for 512 px preview
-- `depthpro2-h_t2_w8.aar` (not distributed, non-commercial research only): Depth Pro 2 H+ for 2048 or 2560 px export
+- `lenspacks_hc3.aar` (Releases): Hasselblad HC 50 II, 80, and 150 lens data
+- `lama_w1.aar` (Releases): LaMa background inpainting model
+- `depthpro2-s_w1.aar` (not distributed, non-commercial research only): Depth Pro 2 S for preview
+- `depthpro2-h_t2_w8.aar` (not distributed, non-commercial research only): Depth Pro 2 H+ for export
 
-Depth Pro 2 `.aar` archives can be built directly on Colab without a Mac. See [ARCHIVES.md](ARCHIVES.md) for the steps.
-
-You can also build a `.aar` archive for any target lens from its optical prescription and add it alongside the three bundled Hasselblad HC lenses. See [Custom lenses in ARCHIVES.md](ARCHIVES.md#custom-lenses).
+See [ARCHIVES.md](ARCHIVES.md) to build the Depth Pro 2 archives on Colab without a Mac, and [Custom lenses in ARCHIVES.md](ARCHIVES.md#custom-lenses) to add custom lenses from optical prescriptions.
 
 ## Input
 
@@ -36,68 +34,51 @@ ProRAW, standard DNG, HEIC, JPEG, PNG, and TIFF also open.
 
 ### RAW
 
-RAW files are decoded into linear RGB with Apple's `CIRAWFilter`. Both `sharpnessAmount` and `detailAmount` are set to 0 so film grain does not sit on top of digital sharpening.
+RAW files are decoded into linear RGB with `CIRAWFilter`, with sharpening disabled so it does not interfere with film grain.
 
 ### Bokeh
 
-Bokeh runs in linear light before the film stage, so grain lands on top of the blur.
+Bokeh runs in linear light before the film stage, so grain lands on top of the blur. Depth Pro 2 estimates the depth map, the focus point and f-number set each pixel's circle of confusion (CoC), and PSFs are precomputed by ray tracing the target lenses' patent prescriptions across 7 wavelengths and 8 field heights.
 
-Depth Pro 2 estimates the depth map, and the tap point and f-number set the per-pixel circle of confusion. PSFs are precomputed by ray tracing the patent prescriptions for the target lenses across 7 wavelengths (440–670 nm) and 8 field heights. Values missing from the patents, such as focal-length scaling, element clear apertures, and stop position, are estimated from published specs and relative illumination data.
-
-1. The depth map is aligned to the photo's edges to compute each pixel's circle of confusion (CoC). Blur already introduced by the input lens is subtracted using the difference of squared radii.
-2. Background hidden behind the foreground is filled in with LaMa. A band just outside the foreground edge is excluded from the inpainting input because it contains mixed foreground color.
-3. Foreground and background colors blended along the edge pixels are separated.
-4. Pixels are grouped into layers by CoC size and spread into the shape of the PSF. In layers behind the focus plane, highlight bokeh is redrawn.
-5. The background is composited back to front, the foreground front to back, and the foreground is laid over the background.
-6. Vignetting, glass tint, and veiling glare from internal lens reflections are added.
+1. Align the depth map to photo edges, compute per-pixel CoC, and subtract blur already from the input lens by the difference of squared radii.
+2. Inpaint background hidden behind the foreground with LaMa, excluding the color-mixed band just outside foreground edges.
+3. Separate foreground and background colors blended at edge pixels.
+4. Split pixels into CoC layers, spread light by the PSF, and redraw highlight bokeh behind the focus plane.
+5. Composite background back to front and foreground front to back, then lay foreground over background.
+6. Add vignetting, glass tint, and veiling glare from internal reflections.
 
 ### Film
 
-1. RGB is upsampled to a spectrum with Hanatos 2025 or Mallett 2019, then weighted by each emulsion layer's spectral sensitivity to get exposure.
-2. In-emulsion scatter and multi-bounce halation off the film base are added.
-3. Characteristic curves map exposure to dye density. DIR coupler inhibition is computed within each layer, between layers, and as it diffuses into nearby areas.
-4. Dye clouds are placed one by one on the film plane and integrated over each pixel to form grain. Previews use a Gaussian approximation instead. Granularity is matched to datasheet 48 µm RMS figures. For Kodak still negatives without a published RMS value, it is estimated from Print Grain Index (PGI) or push-processing shifts.
+1. Upsample RGB to a spectrum with Hanatos 2025 or Mallett 2019 and weight by each layer's spectral sensitivity to get exposure.
+2. Add in-emulsion scatter and multi-bounce halation off the film base.
+3. Map exposure to dye density via characteristic curves, with intra-layer, inter-layer, and spatial DIR coupler inhibition.
+4. Place dye clouds and integrate them per pixel to match datasheet granularity. Previews use a Gaussian approximation.
 
 ### Print and scan
 
-Negatives are printed on paper by default and can be switched to direct scanning. Reversal stocks are always scanned directly.
+For prints, enlarger light passes through the negative with its orange mask, running exposure and development again with the paper's spectral sensitivity and characteristic curves.
 
-For prints, enlarger light passes through the negative (orange mask included), and exposure and development run again using the paper's spectral sensitivity and curves.
-
-For direct scans, choose a Noritsu HS-1800, Fujifilm SP-3000, Hasselblad Flextight X5, or drum scanner profile. These are estimated from published specs and sample scans.
-
-For negative direct scans, inversion uses per-stock, per-scanner red, green, and blue gamma values to reduce color shifts in grays across brightness levels. The values are derived from the slope of standard-developed gray read through each scanner's spectral bands using each stock's characteristic curves and dye data, and can be adjusted in the Scanner tab.
-
-For color negatives scanned directly on the SP-3000 and HS-1800, two three-channel color-mixing stages, one linear and one logarithmic, bring the color closer to lab scans. The coefficients are estimated from published lab scan samples and scans containing color charts, prioritizing daylight outdoor photos, and are shared across all color negative stocks and both scanners. Gray stays neutral with brightness and gradation preserved, and this transform is not applied to Flextight X5, drum scans, reversal stocks, black-and-white stocks, or paper prints.
-
-For reversal stocks, a fixed per-scanner color correction acts like a scanner ICC profile and maps transmitted light closer to how the slide looks by eye. The coefficients are fitted from Ektachrome 100 dye data and shared across all reversal stocks.
+For direct scans, each scanner profile reads the film through its own spectral response. Negatives are inverted with per-stock, per-scanner RGB gammas to keep grays neutral across brightness levels, and color negatives on the SP-3000 and HS-1800 add linear and logarithmic color-mixing stages to match lab scans. Reversal stocks apply a fixed per-scanner color correction to bring transmitted light closer to how the slide looks by eye.
 
 ## Install
 
-SOLBE requires an iPhone running iOS 26 or newer. Bokeh is meant for models with GPU Neural Accelerators and at least 12 GB of memory, such as iPhone 17 Pro and iPhone Air. Tested on iPhone 17 Pro only. If exports crash, turn on **Memory Safety Limit** on the export screen.
+Requires an iPhone running iOS 26 or newer. Bokeh targets models with GPU Neural Accelerators and at least 12 GB of memory, such as iPhone 17 Pro and iPhone Air.
 
-The IPA and distributable archives are on the [Releases](https://github.com/shibten/SOLBE/releases) page. Sideload the IPA with [AltStore](https://altstore.io/), [SideStore](https://sidestore.io/), [iloader](https://iloader.app/), or a similar tool, which re-signs it with your own Apple ID (free accounts work).
+Download the IPA and distributable archives from [Releases](https://github.com/shibten/SOLBE/releases) and sideload the IPA with [AltStore](https://altstore.io/), [SideStore](https://sidestore.io/), [iloader](https://iloader.app/), or a similar tool using your Apple ID (free accounts work).
 
-Sideloading notes:
-
-- With SideStore 0.7.0 and a free Apple ID, the Increased Memory Limit entitlement can get dropped, capping memory at around 3.3 GB and causing export crashes. Installing the same IPA with iloader fixed this in testing ([SideStore #1616](https://github.com/SideStore/SideStore/issues/1616)).
-- In LiveContainer, enable "Fix File Picker" in SOLBE's app-specific settings before importing files. The memory limit follows how LiveContainer itself is signed, not SOLBE's entitlement.
+- With SideStore 0.7.0 and a free Apple ID, the Increased Memory Limit entitlement can be dropped, capping memory at ~3.3 GB and crashing exports. Install with iloader instead ([SideStore #1616](https://github.com/SideStore/SideStore/issues/1616)), or enable **Memory Safety Limit** on the export screen.
+- In LiveContainer, enable "Fix File Picker" in SOLBE's app-specific settings. The memory limit follows how LiveContainer itself is signed.
 
 ## Build
 
-Requires a Mac with Xcode 27+ (iOS 27 SDK), Metal Toolchain, Python 3.10+, and an iPhone running iOS 26+. The Swift packages and film tables are included in this repo, so building the app does not require the Python film engine or any model downloads.
+Requires a Mac with Xcode 27+ (iOS 27 SDK), Metal Toolchain, and Python 3.10+.
 
-- The app starts in `ios/SOLBEApp/SOLBEApp.swift`.
-- `ios/Packages/SpektrafilmCore` is a Swift port of spektrafilm for film development.
-- `OpticalBokehKit` renders lens bokeh.
-- `depth_generator/optical_sim` contains lens data and conversion scripts.
+1. Run `xcodebuild -downloadComponent MetalToolchain` if Metal Toolchain is not installed.
+2. Set a unique `PRODUCT_BUNDLE_IDENTIFIER` in `ios/Scripts/generate_xcodeproj.py` and run `python3 ios/Scripts/generate_xcodeproj.py` to generate `ios/SOLBE.xcodeproj`.
+3. In Xcode under Signing & Capabilities, select your development team and run on an iPhone with a provisioning profile that includes Increased Memory Limit.
+4. Run `bash ios/Scripts/build_ipa.sh` to build an ad hoc signed arm64 Release IPA at `ios/build/SOLBE.ipa`.
 
-1. From the repo root, run `xcodebuild -downloadComponent MetalToolchain` if Metal Toolchain is not installed yet.
-2. Set a unique `PRODUCT_BUNDLE_IDENTIFIER` in `ios/Scripts/generate_xcodeproj.py`, run `python3 ios/Scripts/generate_xcodeproj.py`, and open `ios/SOLBE.xcodeproj`.
-3. Under Signing & Capabilities for the SOLBE target, pick your development team, use a provisioning profile that includes Increased Memory Limit, and run on your iPhone.
-4. To build an arm64 Release IPA, run `bash ios/Scripts/build_ipa.sh`. This regenerates the project, overwrites `ios/build`, and outputs an ad hoc signed `ios/build/SOLBE.ipa`. Re-sign it with your own certificate and profile before installing.
-
-Release IPAs are built from the release tag and attached automatically by the [release workflow](.github/workflows/release.yml).
+Release IPAs are built from release tags by the [release workflow](.github/workflows/release.yml).
 
 ## Known issues
 
@@ -111,4 +92,4 @@ Release IPAs are built from the release tag and attached automatically by the [r
 
 SOLBE is an unofficial [GPLv3](LICENSE) app based on [spektrafilm by Andrea Volpato](https://github.com/andreavolpato/spektrafilm). The film and paper profiles and derived LUTs are licensed under [CC BY-SA 4.0](SPEKTRAFILM_LICENSE.txt). See [CHANGELOG.txt](CHANGELOG.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details. All trademarks belong to their respective owners; SOLBE is not affiliated with them.
 
-[LaMa](https://github.com/advimman/lama) and [its Core ML conversion by john-rocky (Daisuke Majima)](https://huggingface.co/mlboydaisuke/LaMa-CoreML) are under [Apache 2.0](APACHE-2.0.txt). SOLBE converts the model to FP16 with 63 tensors kept in FP32, compiles it, and packages it as an Apple Archive ([source ZIP and checksum](THIRD_PARTY_NOTICES.md#lama)).
+[LaMa](https://github.com/advimman/lama) and [its Core ML conversion by john-rocky (Daisuke Majima)](https://huggingface.co/mlboydaisuke/LaMa-CoreML) are under [Apache 2.0](APACHE-2.0.txt). SOLBE converts the model to FP16, compiles it, and distributes it as an Apple Archive ([source ZIP and checksum](THIRD_PARTY_NOTICES.md#lama)).
