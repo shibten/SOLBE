@@ -153,6 +153,8 @@ struct DarkroomRootView: View {
                     ControlsDockView(viewModel: viewModel, selectedTab: $selectedTab)
                         .frame(maxHeight: .infinity)
                 }
+                // The home indicator occupies the bottom 13 pt; reclaim the inset above it.
+                .padding(.bottom, -max(0, min(34, geo.safeAreaInsets.bottom) - 14))
                 .onDisappear { dividerMotion.stop() }
                 .onChange(of: height) { _, _ in dividerMotion.stop() }
             }

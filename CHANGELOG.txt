@@ -1,3 +1,10 @@
+SOLBE 1.2.1 — 2027-01-01
+
+Lowered the bottom tab bar by 20 pt in portrait orientation on iPhones with a Home Indicator to tighten the bottom margin, giving the controls area more space.
+Reduced the height of the presets panel in its card state by 20 pt.
+Photo rendering is unchanged from 1.2.0.
+Previously imported .aar files continue to work.
+
 SOLBE 1.2.0 — 2027-01-01
 
 Added presets, opened from the top bar to the left of the lens button, to save named film, paper, print, scanner, and effect settings and apply them to photos. RAW settings (such as exposure, color temperature, tint, and saturation) are included only when selected at save time, with exposure stored as an offset from each photo's metered value; lens, aspect ratio, and export color space are not included. Tapping the active preset again restores the settings from before it was applied, changing any included setting clears the selection, saving with an existing name overwrites it, and swiping up on the panel lets you reorder, rename, or delete presets.

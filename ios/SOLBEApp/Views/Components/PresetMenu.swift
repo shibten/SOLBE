@@ -99,7 +99,7 @@ struct PresetPanel: View {
     @Binding var showing: Bool
     @State private var saving = false
     @State private var motion = PanelMotion()
-    private let low: CGFloat = 162
+    private let low: CGFloat = 142
 
     var body: some View {
         let empty = viewModel.savedPresets.isEmpty
