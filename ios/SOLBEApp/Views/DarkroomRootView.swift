@@ -14,6 +14,7 @@ struct DarkroomRootView: View {
     }
 
     @State private var selectedTab: DarkroomTab = .film
+    @State private var showingPresets = false
     @State private var showPhotosPicker = false
     @State private var showFileImporter = false
     @State private var showExportSheet = false
@@ -23,7 +24,7 @@ struct DarkroomRootView: View {
     @State private var lensStudioSession: LensStudioSession?
     @State private var isFullscreenPreview = false
     @State private var previewFraction: CGFloat = 0.49
-    @GestureState private var dividerDrag: CGFloat = 0
+    @State private var dividerMotion = PanelMotion()
     @State private var pickedPhotoItem: PhotosPickerItem?
 
     private let supportedImportTypes: [UTType] = {
@@ -49,6 +50,12 @@ struct DarkroomRootView: View {
             mainWorkspace
         }
         .background(DarkroomTheme.background.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            PresetPanel(viewModel: viewModel, showing: $showingPresets)
+        }
+        .onChange(of: isFullscreenPreview) { _, full in
+            if full { showingPresets = false }
+        }
         .onChange(of: viewModel.originalUIImage == nil) { _, isEmpty in
             if isEmpty && isFullscreenPreview {
                 isFullscreenPreview = false
@@ -133,9 +140,11 @@ struct DarkroomRootView: View {
             } else {
                 let height = geo.size.height
                 let limit = min(190, height * 0.35)
-                let base = max(limit, min(height - limit, height * previewFraction))
+                let base = dividerMotion.moving ? dividerMotion.height
+                    : max(limit, min(height - limit, height * previewFraction))
                 VStack(spacing: 0) {
-                    PreviewCanvasView(viewModel: viewModel, isFullscreen: $isFullscreenPreview)
+                    PreviewCanvasView(viewModel: viewModel, isFullscreen: $isFullscreenPreview,
+                                      resizing: dividerMotion.moving)
                         .clipped()
                         .contentShape(Rectangle())
                         .frame(height: base)
@@ -144,29 +153,37 @@ struct DarkroomRootView: View {
                     ControlsDockView(viewModel: viewModel, selectedTab: $selectedTab)
                         .frame(maxHeight: .infinity)
                 }
+                .onDisappear { dividerMotion.stop() }
+                .onChange(of: height) { _, _ in dividerMotion.stop() }
             }
         }
     }
 
     private func divider(height: CGFloat, base: CGFloat, limit: CGFloat) -> some View {
         func clamped(_ value: CGFloat) -> CGFloat { min(height - limit, max(limit, value)) }
-        return Capsule()
-            .fill(DarkroomTheme.textSecondary)
-            .frame(width: 42, height: 4)
-            .frame(maxWidth: .infinity, minHeight: 24)
+        func settle(_ value: CGFloat, velocity: CGFloat = 0) {
+            let end = clamped(value)
+            if !dividerMotion.moving { dividerMotion.height = base }
+            previewFraction = end / max(1, height)
+            dividerMotion.move(to: end, velocity: velocity)
+        }
+        return DarkroomGrabber()
             .background(DarkroomTheme.panel)
             .contentShape(Rectangle())
-            .offset(y: clamped(base + dividerDrag) - base)
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
-                .updating($dividerDrag) { value, drag, _ in drag = value.translation.height }
+                .onChanged { value in
+                    dividerMotion.drag(-value.translation.height, limit: height - limit, minimum: limit, from: base)
+                }
                 .onEnded { value in
-                    previewFraction = clamped(base + value.translation.height) / max(1, height)
+                    let velocity = value.velocity.height
+                    let coast = min(42, max(-42, velocity * 0.045))
+                    settle(dividerMotion.height + coast, velocity: velocity)
                 })
-            .onTapGesture(count: 2) { previewFraction = 0.49 }
+            .onTapGesture(count: 2) { settle(height * 0.49) }
             .accessibilityLabel("Preview height")
             .accessibilityValue(Text("\(Int(previewFraction * 100))%"))
             .accessibilityAdjustableAction { direction in
-                previewFraction = clamped(base + (direction == .increment ? 32 : -32)) / max(1, height)
+                settle(base + (direction == .increment ? 32 : -32))
             }
     }
 
@@ -179,7 +196,7 @@ struct DarkroomRootView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: viewModel.sourceKind.isRAW ? 1 : 5) {
             Menu {
                 Button {
                     showPhotosPicker = true
@@ -226,11 +243,13 @@ struct DarkroomRootView: View {
                 .buttonStyle(.plain)
                 .lineLimit(1)
                 .fixedSize()
-                .layoutPriority(-1)
+                .padding(.leading, viewModel.sourceKind.isRAW ? 5 : 1)
                 .accessibilityLabel("Photo Info")
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
+
+            PresetMenu(viewModel: viewModel, showing: $showingPresets)
 
             Button {
                 DarkroomHaptics.tick()
@@ -292,7 +311,7 @@ struct DarkroomRootView: View {
             .buttonStyle(.plain)
             .disabled(!viewModel.renderState.hasRenderedImage || viewModel.isExporting)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, viewModel.sourceKind.isRAW ? 8 : 14)
         .background(DarkroomTheme.background)
     }
 

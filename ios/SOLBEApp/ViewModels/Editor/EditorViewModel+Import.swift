@@ -264,6 +264,7 @@ extension EditorViewModel {
             supportsAppleBypass = appleBypassSupported
             previewDNGBase = base
             decodedBypassFilm = bypassFilm
+            presetSelection = PresetSelection()
             committedSourceID &+= 1
             sourceRevision &+= 1
 

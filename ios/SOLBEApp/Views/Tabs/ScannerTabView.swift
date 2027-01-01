@@ -158,7 +158,7 @@ struct ScannerTabView: View {
                         if viewModel.params.film.isBW {
                             gammaSlider("Gamma", channel: 1)
                         } else {
-                            ExpertDisclosure {
+                            ExpertDisclosure(isModified: viewModel.isScannerColorExpertModified) {
                                 gammaSlider("Red Gamma", channel: 0)
                                 gammaSlider("Green Gamma", channel: 1)
                                 gammaSlider("Blue Gamma", channel: 2)

@@ -1,3 +1,13 @@
+SOLBE 1.2.0 — 2027-01-01
+
+Added presets, opened from the top bar to the left of the lens button, to save named film, paper, print, scanner, and effect settings and apply them to photos. RAW settings (such as exposure, color temperature, tint, and saturation) are included only when selected at save time, with exposure stored as an offset from each photo's metered value; lens, aspect ratio, and export color space are not included. Tapping the active preset again restores the settings from before it was applied, changing any included setting clears the selection, saving with an existing name overwrites it, and swiping up on the panel lets you reorder, rename, or delete presets.
+Included one default preset, Dusk (Portra 400, Supra Endura, lower contrast, Black Pro-Mist), which can be edited or deleted.
+Added a dot to the Expert heading when any setting inside differs from its default.
+Updated dragging the divider between the preview and controls so the photo and controls move with your finger instead of switching on release.
+Fixed a bug where the enlarger light source and metering mode did not reset when using the section Reset.
+Photo rendering is unchanged from 1.1.0 for the same settings.
+Previously imported .aar files continue to work.
+
 SOLBE 1.1.0 — 2027-01-01
 
 Updated color negative direct scans on the SP-3000 and HS-1800 to match lab scan colors more closely by applying two three-channel color-mixing stages, one linear and one logarithmic. The coefficients are estimated from published lab scan samples and scans with color charts, prioritizing daylight outdoor photos, and are shared across all color negative stocks and both scanners. Gray stays neutral and brightness and gradation are unchanged, though colors differ from 1.0.5 even with the same settings and equal Y / M adjustments produce smaller color shifts. Flextight X5, drum scans, reversal stocks, black-and-white stocks, and paper prints are unchanged.

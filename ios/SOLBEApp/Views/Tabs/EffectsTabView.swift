@@ -28,7 +28,7 @@ struct EffectsTabView: View {
         ) {
             DarkroomToggle(title: "Enable Grain", isOn: $viewModel.params.filmRender.grain.active)
             if viewModel.params.filmRender.grain.active {
-                ExpertDisclosure {
+                ExpertDisclosure(isModified: viewModel.isGrainExpertModified) {
                     DarkroomSlider(
                         title: "Particle Area (µm²)",
                         value: $viewModel.params.filmRender.grain.agxParticleAreaUM2,
@@ -51,7 +51,7 @@ struct EffectsTabView: View {
         ) {
             DarkroomToggle(title: "Enable Halation", isOn: $viewModel.params.filmRender.halation.active)
             if viewModel.params.filmRender.halation.active {
-                ExpertDisclosure {
+                ExpertDisclosure(isModified: viewModel.isHalationExpertModified) {
                     DarkroomSlider(
                         title: "Halation Amount",
                         value: $viewModel.params.filmRender.halation.halationAmount,
@@ -170,7 +170,7 @@ struct EffectsTabView: View {
         ) {
             DarkroomToggle(title: "Enable DIR Couplers", isOn: $viewModel.params.filmRender.dirCouplers.active)
             if viewModel.params.filmRender.dirCouplers.active {
-                ExpertDisclosure {
+                ExpertDisclosure(isModified: viewModel.isDirCouplersExpertModified) {
                     DarkroomSlider(
                         title: "Coupler Amount",
                         value: $viewModel.params.filmRender.dirCouplers.amount,
@@ -241,7 +241,7 @@ struct EffectsTabView: View {
                 viewModel.params.camera.diffusionFilter = updated
             }
             if filter.active {
-                ExpertDisclosure {
+                ExpertDisclosure(isModified: viewModel.isCameraDiffusionExpertModified) {
                     DarkroomSlider(
                         title: "Filter Strength",
                         value: $viewModel.params.camera.diffusionFilter.strength,

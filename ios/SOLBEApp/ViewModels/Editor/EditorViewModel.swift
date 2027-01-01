@@ -27,9 +27,13 @@ final class EditorViewModel {
     /// Sentinel film stock ID representing complete bypass of Spektrafilm simulation.
     nonisolated static let bypassFilmStockID = "__none__"
 
+    var savedPresets: [LookPreset] = []
+    var presetSelection = PresetSelection()
+
     var params: RuntimePhotoParams {
         didSet {
             if !suppressReactiveUpdates && oldValue != params {
+                checkPresetSelection()
                 if oldValue.io.filmAspectRatio != params.io.filmAspectRatio
                     || oldValue.camera.autoExposureMethod != params.camera.autoExposureMethod {
                     refreshFilmExposure(methodChanged: oldValue.camera.autoExposureMethod != params.camera.autoExposureMethod)
@@ -51,6 +55,7 @@ final class EditorViewModel {
     var bypassFilmSimulation: Bool = false {
         didSet {
             if !suppressReactiveUpdates && oldValue != bypassFilmSimulation {
+                checkPresetSelection()
                 clearExportEstimateCache()
                 if bypassChangesRAWDecode {
                     renderTask?.cancel()
@@ -64,8 +69,9 @@ final class EditorViewModel {
 
     var proRAWParams: ProRAWDecodeParams {
         didSet {
-            if !suppressReactiveUpdates && oldValue != proRAWParams && activeSource != nil {
-                scheduleRAWDecodeAndSimulate()
+            if !suppressReactiveUpdates && oldValue != proRAWParams {
+                checkPresetSelection()
+                if activeSource != nil { scheduleRAWDecodeAndSimulate() }
             }
         }
     }
@@ -429,6 +435,7 @@ final class EditorViewModel {
                 bypassFilmSimulation = false
                 params = updated
                 suppressReactiveUpdates = false
+                checkPresetSelection()
                 clearExportEstimateCache()
                 if needsRAWDecode {
                     renderTask?.cancel()
@@ -472,6 +479,7 @@ final class EditorViewModel {
     init() {
         self.params = Self.makeDefaultParams()
         self.proRAWParams = ProRAWDecodeParams()
+        loadPresets()
         Task.detached(priority: .utility) {
             ImportStagingStore.purgeStaleStagedImports(olderThan: 24 * 60 * 60)
             ImportStagingStore.purgeExports()
@@ -632,6 +640,7 @@ final class EditorViewModel {
     }
 
     func resetParameters() {
+        presetSelection = PresetSelection()
         let defaults = Self.makeDefaultParams()
         suppressReactiveUpdates = true
         var updated = defaults
@@ -714,6 +723,7 @@ final class EditorViewModel {
         }
         params.camera = camera
         suppressReactiveUpdates = false
+        checkPresetSelection()
         if decodeChanged {
             renderTask?.cancel()
             scheduleRAWDecodeAndSimulate()

@@ -43,8 +43,7 @@ struct DarkroomSection<Content: View>: View {
                                 .textCase(.uppercase)
                                 .tracking(1.1)
                             if isModified {
-                                Circle().fill(DarkroomTheme.accent).frame(width: 5, height: 5)
-                                    .accessibilityLabel("Modified")
+                                ModifiedDot()
                             }
                             Spacer(minLength: 0)
                         }
@@ -94,8 +93,25 @@ struct DarkroomSection<Content: View>: View {
     }
 }
 
+struct DarkroomGrabber: View {
+    var body: some View {
+        Capsule()
+            .fill(DarkroomTheme.textSecondary)
+            .frame(width: 42, height: 4)
+            .frame(maxWidth: .infinity, minHeight: 24)
+    }
+}
+
+struct ModifiedDot: View {
+    var body: some View {
+        Circle().fill(DarkroomTheme.accent).frame(width: 5, height: 5)
+            .accessibilityLabel("Modified")
+    }
+}
+
 /// Minimal collapsible drawer for deep physical parameters.
 struct ExpertDisclosure<Content: View>: View {
+    let isModified: Bool
     @State private var isExpanded = false
     @ViewBuilder let content: () -> Content
 
@@ -116,6 +132,7 @@ struct ExpertDisclosure<Content: View>: View {
                         .textCase(.uppercase)
                         .tracking(1.0)
                         .foregroundStyle(isExpanded ? DarkroomTheme.accent : DarkroomTheme.textSecondary)
+                    if isModified { ModifiedDot() }
                     Spacer()
                     Image(systemName: isExpanded ? "minus" : "plus")
                         .font(.system(size: 10, weight: .semibold))

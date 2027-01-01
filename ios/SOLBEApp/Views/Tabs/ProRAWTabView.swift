@@ -111,7 +111,7 @@ struct ProRAWTabView: View {
                 .disabled(!isRAWActive)
                 .opacity(isRAWActive ? 1.0 : 0.45)
 
-                ExpertDisclosure {
+                ExpertDisclosure(isModified: viewModel.isProRAWExpertModified) {
                     DarkroomToggle(
                         title: "Auto Exposure",
                         isOn: Binding(

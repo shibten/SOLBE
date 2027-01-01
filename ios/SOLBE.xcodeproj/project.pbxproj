@@ -31,6 +31,7 @@
 		122A620E038C38A59CEF1D5A /* EditorViewModel+Import.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3438846B9F0741D20F885B16 /* EditorViewModel+Import.swift */; };
 		4B83B581416610FC16489F3E /* EditorViewModel+LensStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F937C8FB600B74E3941551 /* EditorViewModel+LensStudio.swift */; };
 		428BA46D6F1733BB714905AB /* EditorViewModel+Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3F50013EACEA20B5696C38A /* EditorViewModel+Pipeline.swift */; };
+		2A600B6F5A849BF3EB0DD31A /* EditorViewModel+Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E29411834083FC1130CCB9 /* EditorViewModel+Presets.swift */; };
 		E96BA766623F1E6929620068 /* EditorViewModel+SectionReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66EFE16FAC7D7D117F8A47C3 /* EditorViewModel+SectionReset.swift */; };
 		3A2564F0E9AABF5EAF18906A /* EditorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40FB60F17DBFD72E0FFE541 /* EditorViewModel.swift */; };
 		22CB6FEC483431E6D2119AFB /* ControlsDockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3282842353C9F1D4787913F /* ControlsDockView.swift */; };
@@ -45,6 +46,7 @@
 		010CFE10F18A8F45A4CD5BB5 /* ExportMemoryChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F2FC7A1752B12EA92EDB17 /* ExportMemoryChartView.swift */; };
 		0D82B7999C1B6CFA0C2EF584 /* FilmAndPaperStrips.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC68A279A4E9E55EA6724D3A /* FilmAndPaperStrips.swift */; };
 		269E849182F00953776AD997 /* HistogramView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F058E385B39E0077B5F787ED /* HistogramView.swift */; };
+		C910943488CA1C7AB83ACB13 /* PresetMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6F81D00EC23E6C7E7A03D97 /* PresetMenu.swift */; };
 		FCFB50FC424DDA6A32AEBB2D /* PrintAdjustmentPads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E8C8ABBB744CF08641196E /* PrintAdjustmentPads.swift */; };
 		B6E1FCF7DB140B83969A58AF /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47A8A80D7461EBB26894EF40 /* ShareSheet.swift */; };
 		865A40327BC7ADF77CA999C9 /* LensStudioCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FF531CE5B54747473D2EA49 /* LensStudioCanvasView.swift */; };
@@ -96,6 +98,7 @@
 		3438846B9F0741D20F885B16 /* EditorViewModel+Import.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+Import.swift"; sourceTree = "<group>"; };
 		79F937C8FB600B74E3941551 /* EditorViewModel+LensStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+LensStudio.swift"; sourceTree = "<group>"; };
 		D3F50013EACEA20B5696C38A /* EditorViewModel+Pipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+Pipeline.swift"; sourceTree = "<group>"; };
+		90E29411834083FC1130CCB9 /* EditorViewModel+Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+Presets.swift"; sourceTree = "<group>"; };
 		66EFE16FAC7D7D117F8A47C3 /* EditorViewModel+SectionReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+SectionReset.swift"; sourceTree = "<group>"; };
 		C40FB60F17DBFD72E0FFE541 /* EditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorViewModel.swift; sourceTree = "<group>"; };
 		C3282842353C9F1D4787913F /* ControlsDockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlsDockView.swift; sourceTree = "<group>"; };
@@ -110,6 +113,7 @@
 		74F2FC7A1752B12EA92EDB17 /* ExportMemoryChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportMemoryChartView.swift; sourceTree = "<group>"; };
 		BC68A279A4E9E55EA6724D3A /* FilmAndPaperStrips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmAndPaperStrips.swift; sourceTree = "<group>"; };
 		F058E385B39E0077B5F787ED /* HistogramView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistogramView.swift; sourceTree = "<group>"; };
+		B6F81D00EC23E6C7E7A03D97 /* PresetMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetMenu.swift; sourceTree = "<group>"; };
 		71E8C8ABBB744CF08641196E /* PrintAdjustmentPads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintAdjustmentPads.swift; sourceTree = "<group>"; };
 		47A8A80D7461EBB26894EF40 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		7FF531CE5B54747473D2EA49 /* LensStudioCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LensStudioCanvasView.swift; sourceTree = "<group>"; };
@@ -253,6 +257,7 @@
 				3438846B9F0741D20F885B16 /* EditorViewModel+Import.swift */,
 				79F937C8FB600B74E3941551 /* EditorViewModel+LensStudio.swift */,
 				D3F50013EACEA20B5696C38A /* EditorViewModel+Pipeline.swift */,
+				90E29411834083FC1130CCB9 /* EditorViewModel+Presets.swift */,
 				66EFE16FAC7D7D117F8A47C3 /* EditorViewModel+SectionReset.swift */,
 				C40FB60F17DBFD72E0FFE541 /* EditorViewModel.swift */,
 			);
@@ -271,6 +276,7 @@
 				74F2FC7A1752B12EA92EDB17 /* ExportMemoryChartView.swift */,
 				BC68A279A4E9E55EA6724D3A /* FilmAndPaperStrips.swift */,
 				F058E385B39E0077B5F787ED /* HistogramView.swift */,
+				B6F81D00EC23E6C7E7A03D97 /* PresetMenu.swift */,
 				71E8C8ABBB744CF08641196E /* PrintAdjustmentPads.swift */,
 				47A8A80D7461EBB26894EF40 /* ShareSheet.swift */,
 			);
@@ -427,6 +433,7 @@
 				122A620E038C38A59CEF1D5A /* EditorViewModel+Import.swift in Sources */,
 				4B83B581416610FC16489F3E /* EditorViewModel+LensStudio.swift in Sources */,
 				428BA46D6F1733BB714905AB /* EditorViewModel+Pipeline.swift in Sources */,
+				2A600B6F5A849BF3EB0DD31A /* EditorViewModel+Presets.swift in Sources */,
 				E96BA766623F1E6929620068 /* EditorViewModel+SectionReset.swift in Sources */,
 				3A2564F0E9AABF5EAF18906A /* EditorViewModel.swift in Sources */,
 				22CB6FEC483431E6D2119AFB /* ControlsDockView.swift in Sources */,
@@ -441,6 +448,7 @@
 				010CFE10F18A8F45A4CD5BB5 /* ExportMemoryChartView.swift in Sources */,
 				0D82B7999C1B6CFA0C2EF584 /* FilmAndPaperStrips.swift in Sources */,
 				269E849182F00953776AD997 /* HistogramView.swift in Sources */,
+				C910943488CA1C7AB83ACB13 /* PresetMenu.swift in Sources */,
 				FCFB50FC424DDA6A32AEBB2D /* PrintAdjustmentPads.swift in Sources */,
 				B6E1FCF7DB140B83969A58AF /* ShareSheet.swift in Sources */,
 				865A40327BC7ADF77CA999C9 /* LensStudioCanvasView.swift in Sources */,
@@ -515,7 +523,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = SOLBEApp/SOLBE.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SOLBEApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -523,7 +531,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.shibten.solbe;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -540,7 +548,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = SOLBEApp/SOLBE.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SOLBEApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -548,7 +556,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.shibten.solbe;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

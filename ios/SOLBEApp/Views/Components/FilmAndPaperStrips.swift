@@ -337,7 +337,8 @@ private struct BypassFilmCartridgeTile: View {
     }
 }
 
-private struct StockCartridgeTile: View {
+struct StockCartridgeTile: View {
+    var preset: LookPreset? = nil
     let summary: ProfileSummary
     let isSelected: Bool
     let action: () -> Void
@@ -345,7 +346,7 @@ private struct StockCartridgeTile: View {
     var body: some View {
         let (brand, shortName) = StockVisualStyle.brandAndShortName(for: summary)
         let stripe = StockVisualStyle.stripeColor(for: summary.stock, category: summary.category)
-        let micro = StockVisualStyle.microTag(for: summary)
+        let micro = preset?.paperLabel ?? StockVisualStyle.microTag(for: summary)
 
         Button(action: action) {
             HStack(spacing: 0) {
@@ -354,13 +355,13 @@ private struct StockCartridgeTile: View {
                     .frame(width: isSelected ? 4.5 : 3.5)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(brand)
+                    Text(preset == nil ? brand : shortName)
                         .font(.system(size: 8.5, weight: .medium, design: .monospaced))
                         .tracking(0.8)
                         .foregroundStyle(isSelected ? DarkroomTheme.textSecondary : DarkroomTheme.textMuted)
                         .lineLimit(1)
 
-                    Text(shortName)
+                    Text(preset?.name ?? shortName)
                         .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? DarkroomTheme.textPrimary : DarkroomTheme.textPrimary.opacity(0.75))
                         .lineLimit(summary.category == .print ? 1 : 2)
@@ -370,7 +371,10 @@ private struct StockCartridgeTile: View {
 
                     Spacer(minLength: 2)
 
-                    Text(micro)
+                    HStack(spacing: 3) {
+                        Text(micro).minimumScaleFactor(0.75)
+                        if preset?.look.raw != nil { Text("RAW").fixedSize() }
+                    }
                         .font(.system(size: 8.5, weight: .regular, design: .monospaced))
                         .tracking(0.5)
                         .foregroundStyle(isSelected ? stripe : DarkroomTheme.textMuted)
@@ -380,7 +384,7 @@ private struct StockCartridgeTile: View {
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: summary.category == .print ? 168 : (isSelected ? 118 : 106), height: 68)
+            .frame(width: summary.category == .print ? 168 : (preset != nil || isSelected ? 118 : 106), height: 68)
             .background {
                 DensityTraces.stocks[summary.stock]
                     .padding(.leading, 26)

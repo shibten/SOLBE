@@ -113,7 +113,7 @@ struct PrintTabView: View {
                     onReset: { viewModel.resetPrintFiltrationSection() }
                 ) {
                     FilterShiftControls(viewModel: viewModel, adjustingColor: $adjustingColor, part: .sliders)
-                    ExpertDisclosure {
+                    ExpertDisclosure(isModified: viewModel.isPrintFiltrationExpertModified) {
                         DarkroomPickerRow(title: "Enlarger Illuminant", selection: $viewModel.enlargerIlluminant) {
                             ForEach(illuminants, id: \.self) { ill in
                                 Text(ill).tag(ill)
@@ -162,7 +162,7 @@ struct PrintTabView: View {
                         defaultValue: 1.0
                     )
                     paperContrast
-                    ExpertDisclosure {
+                    ExpertDisclosure(isModified: viewModel.isPrintExposureExpertModified) {
                         DarkroomToggle(
                             title: "Exposure Compensation",
                             isOn: $viewModel.params.enlarger.printExposureCompensation
@@ -182,7 +182,7 @@ struct PrintTabView: View {
                 ) {
                     DarkroomToggle(title: "Enable Glare", isOn: $viewModel.params.printRender.glare.active)
                     if viewModel.params.printRender.glare.active {
-                        ExpertDisclosure {
+                        ExpertDisclosure(isModified: viewModel.isPrintGlareExpertModified) {
                             DarkroomSlider(
                                 title: "Glare Percent",
                                 value: $viewModel.params.printRender.glare.percent,

@@ -3,6 +3,7 @@ import SwiftUI
 struct PreviewCanvasView: View {
     @Bindable var viewModel: EditorViewModel
     @Binding var isFullscreen: Bool
+    var resizing = false
     @Environment(\.displayScale) private var displayScale
 
     @State private var scale: CGFloat = 1.0
@@ -140,11 +141,8 @@ struct PreviewCanvasView: View {
                     .padding(.bottom, 10)
                 }
             }
-            .onAppear {
-                viewModel.updatePreviewCanvas(size: geo.size, displayScale: displayScale)
-            }
-            .onChange(of: geo.size) { _, newSize in
-                viewModel.updatePreviewCanvas(size: newSize, displayScale: displayScale)
+            .onChange(of: resizing ? nil : geo.size, initial: true) { _, size in
+                if let size { viewModel.updatePreviewCanvas(size: size, displayScale: displayScale) }
             }
             .onChange(of: displayScale) { _, newScale in
                 viewModel.updatePreviewCanvas(size: geo.size, displayScale: newScale)
