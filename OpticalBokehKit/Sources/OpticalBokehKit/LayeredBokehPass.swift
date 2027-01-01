@@ -288,7 +288,7 @@ final class LayeredBokehPass: @unchecked Sendable {
     }
 
     /// Encodes every layered pass into `enc`. `bindUniforms` binds the frame's `BokehUniforms` at buffer index 0.
-    /// `beginBin(index, count)`, if given, is called before each depth bin and returns the encoder to continue
+    /// `beginBin(layer, tile, tileCount)`, if given, is called before each depth bin and returns the encoder to continue
     /// with (the renderer ends the current encoder there to signal GPU progress, and may move on to a new
     /// command buffer). `betweenBands`, if given, does the same between the scatter bands of one bin, so a long
     /// render never sits in a single command buffer. `currentCommandBuffer` returns the buffer in use.
@@ -474,7 +474,7 @@ final class LayeredBokehPass: @unchecked Sendable {
         specular: Specular? = nil,
         redraw: HighlightRedraw? = nil,
         forceTileGrid: (Int, Int)? = nil,
-        beginBin: ((Int, Int) throws -> MTLComputeCommandEncoder)? = nil,
+        beginBin: ((Int, Int, Int) throws -> MTLComputeCommandEncoder)? = nil,
         betweenBands: (() throws -> MTLComputeCommandEncoder)? = nil,
         section: ((String) throws -> MTLComputeCommandEncoder)? = nil,
         inpaintMidForeground: ((MTLComputeCommandEncoder, MTLTexture, MTLTexture, UnsafeRawPointer, Int, Bool) throws -> (MTLComputeCommandEncoder, Bool))? = nil
@@ -574,7 +574,6 @@ final class LayeredBokehPass: @unchecked Sendable {
         let tg16 = MTLSize(width: 16, height: 16, depth: 1)
         let tg8 = MTLSize(width: 8, height: 8, depth: 1)
         let fullImageGrid = MTLSize(width: width, height: height, depth: 1)
-        let totalSteps = tiles.count * bins.count
         // Field nodes of the PSF atlas (the shader ignores entries past `u.numField`).
         let fieldNodeCount = fieldAxisBuffer.length / MemoryLayout<Float>.stride
 
@@ -651,7 +650,7 @@ final class LayeredBokehPass: @unchecked Sendable {
                 let isForeground = hasForeground && !bin.sourceIsCleanBg
                 let compositingAccum = isForeground ? foregroundAccum : res.accum
                 if let beginBin {
-                    enc = try beginBin(tileIndex * bins.count + ordinal, totalSteps)
+                    enc = try beginBin(ordinal, tileIndex, tiles.count)
                     tapsSinceSplit = 0
                 }
                 if ordinal == 0, tiles.count > 1, let specular, let specIndirect = specular.specIndirect {

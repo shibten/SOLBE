@@ -6584,6 +6584,29 @@
         }
       }
     },
+    "Lens: scattering depth layer %lld/%lld (area %lld/%lld)…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lens: scattering depth layer %1$lld/%2$lld (area %3$lld/%4$lld)…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レンズ：深度レイヤー %1$lld/%2$lld を描画中（範囲 %3$lld/%4$lld）…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜头：正在渲染深度图层 %1$lld/%2$lld（区域 %3$lld/%4$lld）…"
+          }
+        }
+      }
+    },
     "Lens: scattering depth layer %lld/%lld…": {
       "extractionState": "manual",
       "localizations": {

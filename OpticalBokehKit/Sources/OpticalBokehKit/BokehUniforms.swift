@@ -76,8 +76,9 @@ public enum BokehRenderStage: Sendable, Equatable {
     case inpaintingHiddenBackground
     /// Standard single-pass lens blur gather; `fraction` of the image rows done
     case renderingBackground(fraction: Double)
-    /// `.layered`: exact scatter of depth layer `index` of `count` (far -> near, 0-based) has started
-    case renderingDepthLayer(index: Int, count: Int)
+    /// `.layered`: exact scatter of depth layer `layer` of `layerCount` (far -> near, 0-based) has started in
+    /// image tile `tile` of `tileCount` (0-based); every tile runs all the layers
+    case renderingDepthLayer(layer: Int, layerCount: Int, tile: Int, tileCount: Int)
     /// Veiling glare + distortion
     case opticalEffects
     /// All GPU work of this encode has completed

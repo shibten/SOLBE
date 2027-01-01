@@ -224,6 +224,7 @@ internal struct DigitalScanInvertParamsGPU {
     var bwScaleM: Float
     var bwOffsetQ: Float
     var isPositive: UInt32
+    var labDMaxScale: Float = 0
 }
 
 internal struct ChromaNRParamsGPU {

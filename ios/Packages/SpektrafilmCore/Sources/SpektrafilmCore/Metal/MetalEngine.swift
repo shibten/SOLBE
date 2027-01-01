@@ -10,6 +10,13 @@ public final class MetalEngine: @unchecked Sendable {
     public let commandQueue: MTLCommandQueue
     public let library: MTLLibrary
 
+    struct ShiftKey: Equatable {
+        let layers: [DyeCloudGranularityCalibration.LayerCalibration]
+        let cells: [Double]
+        let pitch, size, cutoffSigmas, sizeMinMult, sizeMaxMult: Double
+        let absorption: SIMD3<Double>
+    }
+    var shiftCache: (ShiftKey, [SIMD4<Float>])?
     internal let lock = NSLock()
     internal var pipelines: [String: MTLComputePipelineState] = [:]
 
@@ -90,6 +97,7 @@ public final class MetalEngine: @unchecked Sendable {
     public func clearCaches() {
         lock.lock()
         defer { lock.unlock() }
+        shiftCache = nil
         cachedTCKey = nil
         cachedTCTexture = nil
         cachedTCTable = nil

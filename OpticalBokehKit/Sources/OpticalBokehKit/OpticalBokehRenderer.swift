@@ -1063,8 +1063,10 @@ public final class OpticalBokehRenderer: @unchecked Sendable {
                 specular: layeredSpecular,
                 redraw: redraw,
                 forceTileGrid: debugForceLayeredTileGrid,
-                beginBin: { index, count in
-                    try beginStage { .renderingDepthLayer(index: index, count: count) }
+                beginBin: { layer, tile, tileCount in
+                    try beginStage {
+                        .renderingDepthLayer(layer: layer, layerCount: bins.count, tile: tile, tileCount: tileCount)
+                    }
                     return enc2
                 },
                 betweenBands: allowsCommandBufferSplitting ? {

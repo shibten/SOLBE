@@ -1124,7 +1124,22 @@ struct DyeCloudPreviewProxyParams {
     uint seedSalt;
 };
 
-// Exact 65-knot per-channel transmittance-preserving density shift LUT lookup.
+inline float3 receiver_shift(float3 d, float3 shift, constant float3x3* grid, constant float3x3* quadratic) {
+    float3 pos = clamp(d / 0.8f, 0.0f, 3.0f);
+    uint3 i = min(uint3(pos), 2u);
+    float3 f = pos - float3(i);
+    uint p = i.x + 4u * i.y + 16u * i.z;
+    float3 result = 0.0f;
+    for (uint n = 0; n < 8; ++n) {
+        uint3 bit = (uint3(n) >> uint3(0, 1, 2)) & 1u;
+        float3 w = mix(1.0f - f, f, float3(bit));
+        uint k = p + bit.x + 4u * bit.y + 16u * bit.z;
+        result += (w.x * w.y * w.z) * (grid[k] * shift + quadratic[k] * (shift * shift));
+    }
+    return result;
+}
+
+// Exact 241-knot per-channel transmittance-preserving density shift LUT lookup.
 inline float3 dye_cloud_lookup_trans_shift(
     float3 dCMY,
     constant float4* transShiftLUT,
@@ -1132,8 +1147,8 @@ inline float3 dye_cloud_lookup_trans_shift(
 ) {
     float3 shift = float3(0.0f);
     for (uint ch = 0u; ch < 3u; ++ch) {
-        float fIdx = clamp(max(dCMY[ch], 0.0f) * shiftInvMaxD, 0.0f, 64.0f);
-        uint i0 = min(uint(floor(fIdx)), 63u);
+        float fIdx = clamp(max(dCMY[ch], 0.0f) * shiftInvMaxD, 0.0f, 240.0f);
+        uint i0 = min(uint(floor(fIdx)), 239u);
         uint i1 = i0 + 1u;
         float frac = fIdx - float(i0);
         shift[ch] = mix(transShiftLUT[i0][ch], transShiftLUT[i1][ch], frac);
@@ -1149,6 +1164,8 @@ kernel void dye_cloud_spatial_dir_apply_kernel(
     texture2d<float, access::write> texOut [[texture(4)]],
     constant DyeCloudSpatialDirParams& p [[buffer(0)]],
     constant float4* transShiftLUT [[buffer(1)]],
+    constant float3x3* grid [[buffer(2)]],
+    constant float3x3* quadratic [[buffer(3)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= texOut.get_width() || gid.y >= texOut.get_height()) return;
@@ -1161,7 +1178,7 @@ kernel void dye_cloud_spatial_dir_apply_kernel(
     float3 gD = p.gamma * posD;
     float3 alpha = gD / (1.0f + gD);
     float3 deltaOut = delta - alpha * kDelta;
-    float3 shift = (p.applyTransShift != 0u) ? dye_cloud_lookup_trans_shift(dCMY, transShiftLUT, p.shiftInvMaxD) : float3(0.0f);
+    float3 shift = (p.applyTransShift != 0u) ? receiver_shift(dCMY, dye_cloud_lookup_trans_shift(dCMY, transShiftLUT, p.shiftInvMaxD), grid, quadratic) : float3(0.0f);
     texOut.write(float4(dCMY + deltaOut + shift, 1.0f), gid);
 }
 
@@ -1173,6 +1190,8 @@ kernel void dye_cloud_gauss_tail_apply_kernel(
     texture2d<float, access::write> texOut [[texture(4)]],
     constant DyeCloudSpatialDirParams& p [[buffer(0)]],
     constant float4* transShiftLUT [[buffer(1)]],
+    constant float3x3* grid [[buffer(2)]],
+    constant float3x3* quadratic [[buffer(3)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= texOut.get_width() || gid.y >= texOut.get_height()) return;
@@ -1185,7 +1204,7 @@ kernel void dye_cloud_gauss_tail_apply_kernel(
     float3 alpha = gD / (1.0f + gD);
     float3 beta = (p.tailWeight * alpha) / max(1.0f - (1.0f - p.tailWeight) * alpha, 1e-5f);
     float3 deltaOut = deltaG - beta * blurE;
-    float3 shift = (p.applyTransShift != 0u) ? dye_cloud_lookup_trans_shift(dCMY, transShiftLUT, p.shiftInvMaxD) : float3(0.0f);
+    float3 shift = (p.applyTransShift != 0u) ? receiver_shift(dCMY, dye_cloud_lookup_trans_shift(dCMY, transShiftLUT, p.shiftInvMaxD), grid, quadratic) : float3(0.0f);
     texOut.write(float4(baseVal + deltaOut + shift, 1.0f), gid);
 }
 
@@ -1193,6 +1212,8 @@ kernel void dye_cloud_preview_proxy_kernel(
     texture2d<float, access::read> texDensityCMY [[texture(0)]],
     texture2d<float, access::write> texGrainOut [[texture(1)]],
     constant DyeCloudPreviewProxyParams& p [[buffer(0)]],
+    constant float3x3* grid [[buffer(1)]],
+    constant float3x3* quadratic [[buffer(2)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= texGrainOut.get_width() || gid.y >= texGrainOut.get_height()) return;
@@ -1200,6 +1221,7 @@ kernel void dye_cloud_preview_proxy_kernel(
     DyeCloudPreviewProxyLayer layers[5] = { p.layer0, p.layer1, p.layer2, p.layer3, p.layer4 };
     uint nLayers = min(p.layerCount, 5u);
     float3 out = dCMY;
+    float3 shift;
 
     for (uint ch = 0u; ch < 3u; ++ch) {
         float gD = p.dirGamma * max(dCMY[ch], 0.0f);
@@ -1213,11 +1235,11 @@ kernel void dye_cloud_preview_proxy_kernel(
             totalVar += L.varPerProb[ch] * binomFactor * mDir;
         }
         uint rng = rng_init(gid.x, gid.y, ch, 200u, p.seedSalt);
-        float shift = 1.151292546497023f * max(totalVar, 0.0f);
-        out[ch] = dCMY[ch] + shift + sqrt(max(totalVar, 0.0f)) * rng_normal(rng);
+        shift[ch] = 1.151292546497023f * max(totalVar, 0.0f);
+        out[ch] = dCMY[ch] + sqrt(max(totalVar, 0.0f)) * rng_normal(rng);
     }
 
-    texGrainOut.write(float4(out, 1.0f), gid);
+    texGrainOut.write(float4(out + receiver_shift(dCMY, shift, grid, quadratic), 1.0f), gid);
 }
 
 // MARK: - Stage 6: Enlarger 3D LUT Build & Lookup
@@ -1395,6 +1417,7 @@ struct DigitalScanInvertParams {
     float bwScaleM;
     float bwOffsetQ;
     uint isPositive;
+    float labDMaxScale;
 };
 
 inline float3 apply_scanner_tone_curve(float3 rgb, float gamma, float dMax, float strength) {
@@ -1446,8 +1469,27 @@ kernel void digital_scan_invert_balance_kernel(
         float3 logE = dUnmixed * p.invGamma;
         float3 posLin = 0.184f * exp2(clamp(logE, float3(-6.0f), float3(6.0f)) * 3.3219280948873623f);
         linRGB = max(posLin * p.balanceGain + p.balanceOffset, float3(0.0f)) * p.colorGain;
+        float3 v = linRGB;
         if (p.toneGamma > 0.0f && p.toneStrength > 0.0f) {
             linRGB = apply_scanner_tone_curve(linRGB, p.toneGamma, p.toneDMax, p.toneStrength);
+        }
+        if (p.labDMaxScale > 0.0f) {
+            const float3 luma = float3(0.2126f, 0.7152f, 0.0722f);
+            float y = dot(clamp(linRGB * p.bwScaleM + p.bwOffsetQ, 0.0f, 16.0f), luma);
+            float3 u = log10(max(v, 1e-6f) / 0.184f);
+            float3 t = exp2(float3(dot(m[3], u), dot(m[4], u), dot(m[5], u)) * 3.3219281f);
+            float3 f = 0.184f * max(float3(dot(m[0], t), dot(m[1], t), dot(m[2], t)), 1e-7f);
+            if (p.toneStrength > 0.0f) {
+                f = apply_scanner_tone_curve(f, p.toneGamma, p.toneDMax * p.labDMaxScale, p.toneStrength);
+            }
+            f *= dot(linRGB, luma) / max(dot(f, luma), 1e-9f);
+            float3 c = (f - dot(f, luma)) * max(p.bwScaleM, 0.0f);
+            float d = -min(c.x, min(c.y, c.z)) / max(y, 1e-9f);
+            if (d > 0.8f) {
+                c *= (0.8f + 0.2f * (1.0f - exp(-(d - 0.8f) / 0.2f))) / d;
+            }
+            texOut.write(float4(clamp(y + c, 0.0f, 16.0f), 1.0f), gid);
+            return;
         }
     }
     linRGB = clamp(linRGB * p.bwScaleM + float3(p.bwOffsetQ), float3(0.0f), float3(16.0f));

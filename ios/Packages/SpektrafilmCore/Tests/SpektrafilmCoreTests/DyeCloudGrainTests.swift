@@ -283,6 +283,109 @@ final class DyeCloudGrainTests: XCTestCase {
         }
     }
 
+    func testDigitalScanLabColorReferenceAndLuminance() {
+        let cases: [[Double]] = [
+            [0.231168,0.208016,0.185687,1.4,2.2,1,1.05,-0.004,0.25219442,0.22441027,0.20720452],
+            [0.023838,0.043674,0.091251,1.55,2.25,1,1.05,-0.004,0.00261514,0.01730431,0.04351544],
+            [0.255937,0.918949,0.788522,1.4,2.2,1,1.2,-0.02,0.3402999,0.83102506,0.90839091],
+            [0.028255,0.033357,0.03812,1.55,2.25,0.5,0.9,0.01,0.02801165,0.0311293,0.03306053],
+            [1.097778,0.478204,0.680039,1.4,2.2,0,1.05,-0.004,0.98501209,0.56220859,0.55703134],
+            [0.020939,0.006379,0.037508,1.55,2.25,1,1.2,-0.02,0,0,0],
+            [0.010675,0.00695,0.010005,1.4,2.2,1,1.05,-0.004,0.00579873,0.00357538,0.00397014],
+            [0.238475,0.092594,0.169698,1.55,2.25,1,0.9,0.01,0.20394953,0.0819012,0.09119263],
+            [0.009631,0.082899,0.009646,1.4,2.2,0.5,1.05,-0.004,0.00870643,0.0636406,0.03931473],
+            [0.011061,0.00844,0.009207,1.55,2.25,0,-0.1,0.3,0.29909474,0.29909474,0.29909474],
+            [0.826978,0.393808,0.832882,1.4,2.2,1,1.05,-0.004,0.63412224,0.50065402,0.54586716],
+            [0.066549,1.062687,0.453305,1.55,2.25,1,1.05,-0.004,0.04728693,0.79504567,0.91512687],
+            [1.101027,0.876486,0.610691,1.4,2.2,1,1.2,-0.02,0.8940556,0.82891059,0.76871477],
+            [0.091576,0.05894,0.09735,1.55,2.25,0.5,0.9,0.01,0.071071,0.05266666,0.05918449],
+            [0.135901,0.330264,0.028958,1.4,2.2,0,1.05,-0.004,0.20744627,0.31145129,0.13427283],
+            [0.21446,0.239107,0.187687,1.55,2.25,1,1.2,-0.02,0.27185081,0.29244816,0.26431813],
+            [0.027721,0.052065,0.060002,1.4,2.2,1,1.05,-0.004,0.00705584,0.02581284,0.03755093],
+            [0.010978,0.057714,0.002765,1.55,2.25,1,0.9,0.01,0.0158838,0.03380603,0.01619725],
+            [0.05,0.05,0.05,1.4,2.2,0.5,1.05,-0.004,0.0361511,0.0361511,0.0361511],
+            [0,0.3,0.001,1.55,2.25,0,-0.1,0.3,0.27853678,0.27853678,0.27853678]
+        ]
+        let y = SIMD3(0.2126, 0.7152, 0.0722)
+        for row in cases {
+            let v = SIMD3(row[0], row[1], row[2])
+            func result(_ enabled: Bool) -> SIMD3<Double> {
+                ScanningStage.balanceScan(v, tone: (row[3], row[4], row[5]),
+                    scale: row[6], offset: row[7], labColor: enabled)
+            }
+            let rgb = result(true)
+            for i in 0..<3 { XCTAssertEqual(rgb[i], row[8+i], accuracy: 1e-6, "\(v)") }
+            XCTAssertEqual((rgb * y).sum(), (result(false) * y).sum(), accuracy: 1e-9)
+            if v.min() == v.max() { XCTAssertLessThan(rgb.max() - rgb.min(), 0.5 / 255) }
+        }
+    }
+
+    private var labInput: ImageBuffer {
+        ImageBuffer(width: 24, height: 24, channels: 3, data: (0..<576).flatMap { i -> [Float] in
+            [0.05 + Float(i % 24) / 35, 0.22, 0.08 + Float(i / 24) / 40]
+        })
+    }
+
+    func testDigitalScanLabColorParity() async throws {
+        let metal = MetalSimulationBackend.shared
+        try XCTSkipIf(!metal.isMetalAvailable, "Metal unavailable")
+        for model in [ScannerModel.sp3000, .hs1800] {
+            var base = try makeBaseParams(filmFormatMM: 35)
+            base.io.scanFilm = true
+            base.io.outputCCTFEncoding = false
+            base.filmRender.grain.active = false
+            base.scanner.applyProfileDefaults(for: model)
+            for i in 0..<6 {
+                var p = base
+                switch i {
+                case 1: p.scanner.toneContrast = 0
+                case 2: p.scanner.toneContrast = 0.5
+                case 3: p.scanner.toneContrast = 2
+                case 4:
+                    p.scanner.whiteLevelShift = 0.08
+                    p.scanner.blackLevelShift = -0.03
+                case 5:
+                    p.enlarger.mFilterShift = -4
+                    p.enlarger.yFilterShift = 7
+                default: break
+                }
+                let cpu = try await SimulationPipeline(params: p).simulate(image: labInput, params: p).image.data
+                let gpu = try await metal.simulate(image: labInput, params: p).image.data
+                XCTAssertEqual(cpu.count, gpu.count)
+                XCTAssertTrue(cpu.allSatisfy(\.isFinite) && gpu.allSatisfy(\.isFinite))
+                let delta = try XCTUnwrap(zip(cpu, gpu).map { abs($0 - $1) }.max())
+                print("Lab color \(model) case \(i) max error \(delta)")
+                XCTAssertLessThan(delta, 5e-3)
+            }
+        }
+    }
+
+    func testDigitalScanLabColorExclusions() async throws {
+        // Center pixels from the original linear scan, with NR, USM and gamut compression off.
+        let cases: [(ScannerModel, String, SIMD3<Float>)] = [
+            (.flextightX5, "negative", SIMD3(0.32505214, 0.19421573, 0.38141936)),
+            (.drum, "negative", SIMD3(0.36441097, 0.18856163, 0.42101660)),
+            (.hs1800, "slide", SIMD3(0.15324153, 0.00049275928, 0.00049275928)),
+            (.sp3000, "bw", SIMD3(0.31630570, 0.18172769, 0.41211012)),
+            (.hs1800, "paper", SIMD3(0.41490632, 0.25134972, 0.45589635))
+        ]
+        for (model, mode, expected) in cases {
+            var p = try makeBaseParams(filmFormatMM: 35)
+            p.io.scanFilm = mode != "paper"
+            p.io.outputCCTFEncoding = false
+            p.io.outputGamutCompress.algorithm = "off"
+            p.filmRender.grain.active = false
+            p.scanner.applyProfileDefaults(for: model)
+            p.scanner.chromaNREnabled = false
+            p.scanner.unsharpMaskEnabled = false
+            if mode == "slide" { p.film = try ProfileRepository.shared.profile(named: "kodak_ektachrome_100") }
+            if mode == "bw" { p.film.info.channelModel = "bw" }
+            let cpu = try await SimulationPipeline(params: p).simulate(image: labInput, params: p).image.data
+            let center = (12 * 24 + 12) * 3
+            for i in 0..<3 { XCTAssertEqual(cpu[center + i].bitPattern, expected[i].bitPattern, mode) }
+        }
+    }
+
     func testDigitalScanAllModelsExportSmokeDeterminismAndGPUCPUParity() async throws {
         let metal = MetalSimulationBackend.shared
         try XCTSkipIf(!metal.isMetalAvailable, "Metal device unavailable")
@@ -1631,6 +1734,72 @@ final class DyeCloudGrainTests: XCTestCase {
         }
     }
 
+    func testSmallFormatScannerBandMeans() throws {
+        try checkBandMeans(scan: true, density: 0.8)
+    }
+
+    func testSmallFormatOffGridBandMeans() throws {
+        for density in [0.4, 1.2, 2.0] {
+            try checkBandMeans(scan: true, density: density)
+            try checkBandMeans(scan: false, density: density)
+        }
+    }
+
+    private func checkBandMeans(scan: Bool, density: Double) throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
+        let engine = try MetalEngine(device: device)
+        var p = try makeBaseParams(filmFormatMM: 8)
+        p.film = try ProfileRepository.shared.profile(named: "kodak_vision3_500t")
+        p.io.scanFilm = scan
+        p.scanner.applyProfileDefaults(for: .hs1800)
+        let receiver = engine.grainReceiver(p)
+        let film = p.film.data
+        let weights: [[Double]]
+        if scan {
+            weights = ScannerProfileSpec.spec(for: .hs1800).spectralWeights(wavelengths: film.wavelengths).weights
+        } else {
+            let setup = engine.computeEnlargerSpectralSetup(params: p, enlargerService: EnlargerService(enlarger: p.enlarger))
+            weights = zip(setup.printIlluminant, setup.printSensitivity).map { light, row in row.map { $0 * light } }
+        }
+        for edge in [4032.0, 2048.0] {
+            let patch = edge == 4032
+                ? try engine.renderDyeCloudDensityPatch(profile: p.film, grain: p.filmRender.grain, dirCouplers: p.filmRender.dirCouplers,
+                    receiver: receiver, densityLevel: Float(density), pixelSizeUM: 8000 / edge, width: 512, height: 512)
+                : try engine.renderDyeCloudPreviewProxyPatch(profile: p.film, grain: p.filmRender.grain, dirCouplers: p.filmRender.dirCouplers,
+                    receiver: receiver, densityLevel: Float(density), pixelSizeUM: 8000 / edge, width: 512, height: 512)
+            var actual = SIMD3<Double>.zero, reference = SIMD3<Double>.zero
+            for i in weights.indices {
+                let a = SIMD3<Double>(film.channelDensity[i])
+                let w = SIMD3<Double>(weights[i]) * pow(10, -film.baseDensity[i])
+                guard w.sum().isFinite, a.sum().isFinite else { continue }
+                reference += w * pow(10, -density * a.sum())
+                var sum = 0.0
+                for j in stride(from: 0, to: patch.data.count, by: 3) {
+                    let d = SIMD3<Double>(Double(patch.data[j]), Double(patch.data[j+1]), Double(patch.data[j+2]))
+                    sum += pow(10, -(a * d).sum())
+                }
+                actual += w * (sum / Double(patch.width * patch.height))
+            }
+            for c in 0..<3 { XCTAssertEqual(actual[c] / reference[c], 1, accuracy: 0.005, "scan=\(scan) density=\(density) edge=\(edge) band=\(c)") }
+        }
+    }
+
+    func testInvalidAbsorptionDisablesShift() throws {
+        typealias G = DyeCloudGranularityCalibration
+        let p = try makeBaseParams(filmFormatMM: 8)
+        let curves = p.film.data.densityCurves
+        let low = NanMath.nanMinAxis0(curves)
+        let cal = G.calibrate(stock: p.film.info.stock, grain: p.filmRender.grain,
+                              normalizedCurves: curves.map { [$0[0] - low.x, $0[1] - low.y, $0[2] - low.z] })
+        for pitch in [8000.0 / 4032, 100.0] {
+            for invalid in [SIMD3<Double>(0, -1, .nan), SIMD3<Double>(.infinity, -.infinity, 0)] {
+                let lut = G.buildExactTransmittanceShiftLUT(calibration: cal, absorption: invalid,
+                                                           layerCellUM: G.sublayerCellUM, pixelSizeUM: pitch)
+                XCTAssertTrue(lut.allSatisfy { $0 == .zero })
+            }
+        }
+    }
+
     /// Verifies that dye-cloud grain (both export and preview proxy) preserves neutral midgray
     /// mean output sRGB color within ±0.025 across 8 mm, 16 mm, and 35 mm film-plane pitches on
     /// Portra 400, VISION3 500T, and VERITA 200D under physical linear-transmittance imaging
@@ -1849,6 +2018,7 @@ final class DyeCloudGrainTests: XCTestCase {
     }
 
     func testDigitalScanPythonReferencesAndMetalLayout() throws {
+        XCTAssertEqual(MemoryLayout<DigitalScanInvertParamsGPU>.offset(of: \.labDMaxScale), 152)
         XCTAssertEqual(MemoryLayout<DigitalScanInvertParamsGPU>.stride, 160)
         XCTAssertEqual(MemoryLayout<DigitalScanInvertParamsGPU>.offset(of: \.isPositive), 148)
         XCTAssertEqual(MemoryLayout<SIMD3<Float>>.stride, 16)
@@ -2334,6 +2504,12 @@ final class DyeCloudGrainTests: XCTestCase {
                 let base = try await render(p)
                 var shifted = p
                 shifted.enlarger.yFilterShift = 10
+                let gain = ScannerAutoBalance.colorShiftGain(
+                    enlarger: shifted.enlarger, spec: spec, invGamma: p.scanner.inverseGamma(film: p.film),
+                    isPositive: p.film.isPositive
+                )
+                XCTAssertEqual(gain.z, pow(10.0, expectedB), accuracy: 1e-5)
+                XCTAssertEqual(gain.y, pow(10.0, expectedG), accuracy: 1e-5)
                 let yellow = try await render(shifted)
                 shifted.enlarger.yFilterShift = 0
                 shifted.enlarger.mFilterShift = 0
@@ -2344,8 +2520,9 @@ final class DyeCloudGrainTests: XCTestCase {
                 let b = g + 1
                 XCTAssertGreaterThan(yellow[b] / yellow[g], base[b] / base[g])
                 let tolerance = gpu ? 0.003 : 0.00001
-                XCTAssertEqual(Double(yellow[b] / base[b]), pow(10.0, expectedB), accuracy: tolerance)
-                XCTAssertEqual(Double(yellow[g] / base[g]), pow(10.0, expectedG), accuracy: tolerance)
+                // Lab color mixes channels after the filter gain.
+                XCTAssertEqual(Double(yellow[b] / base[b]), p.film.isPositive ? gain.z : 1.171263608, accuracy: tolerance)
+                XCTAssertEqual(Double(yellow[g] / base[g]), p.film.isPositive ? gain.y : 1.023184308, accuracy: tolerance)
             }
         }
     }

@@ -68,6 +68,8 @@ For direct scans, choose a Noritsu HS-1800, Fujifilm SP-3000, Hasselblad Flextig
 
 For negative direct scans, inversion uses per-stock, per-scanner red, green, and blue gamma values to reduce color shifts in grays across brightness levels. The values are derived from the slope of standard-developed gray read through each scanner's spectral bands using each stock's characteristic curves and dye data, and can be adjusted in the Scanner tab.
 
+For color negatives scanned directly on the SP-3000 and HS-1800, two three-channel color-mixing stages, one linear and one logarithmic, bring the color closer to lab scans. The coefficients are estimated from published lab scan samples and scans containing color charts, prioritizing daylight outdoor photos, and are shared across all color negative stocks and both scanners. Gray stays neutral with brightness and gradation preserved, and this transform is not applied to Flextight X5, drum scans, reversal stocks, black-and-white stocks, or paper prints.
+
 For reversal stocks, a fixed per-scanner color correction acts like a scanner ICC profile and maps transmitted light closer to how the slide looks by eye. The coefficients are fitted from Ektachrome 100 dye data and shared across all reversal stocks.
 
 ## Install

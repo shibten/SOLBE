@@ -1,7 +1,67 @@
 import Foundation
 import Metal
+import simd
 
 extension MetalEngine {
+    struct GrainReceiver {
+        var grid = Array(repeating: matrix_identity_float3x3, count: 64)
+        var quadratic = Array(repeating: simd_float3x3(), count: 64)
+        var absorption = SIMD3<Double>.one
+    }
+
+    func grainReceiver(_ params: RuntimePhotoParams) -> GrainReceiver {
+        let film = params.film.data
+        let weights: [[Double]]
+        if params.io.scanFilm {
+            let spec = ScannerProfileSpec.spec(for: params.scanner.scannerModel)
+            weights = spec.spectralWeights(wavelengths: SpectralTables.shared.wavelengths).weights
+        } else {
+            let setup = computeEnlargerSpectralSetup(params: params, enlargerService: EnlargerService(enlarger: params.enlarger))
+            weights = zip(setup.printIlluminant, setup.printSensitivity).map { light, row in row.map { $0 * light } }
+        }
+        var receiver = GrainReceiver()
+        for index in 0..<64 {
+            let d = SIMD3<Double>(Double(index % 4), Double(index / 4 % 4), Double(index / 16)) * 0.8
+            var samples: [(SIMD3<Double>, SIMD3<Double>)] = []
+            var j = simd_double3x3()
+            var second = simd_double3x3()
+            for i in weights.indices {
+                let a = SIMD3<Double>(film.channelDensity[i])
+                let t = pow(10, -film.baseDensity[i] - dot(d, a))
+                let w = SIMD3<Double>(weights[i]) * t
+                guard w.sum().isFinite, a.sum().isFinite else { continue }
+                samples.append((a, w))
+                for c in 0..<3 {
+                    j[c] += w * a[c]
+                    second[c] += w * a[c] * a[c]
+                }
+            }
+            let norm = j[0] + j[1] + j[2]
+            guard norm.min() > 0 else { continue }
+            for c in 0..<3 {
+                j[c] /= norm
+                second[c] /= norm
+            }
+            guard abs(j.determinant) > 1e-6 else { continue }
+            let m = j.inverse * second
+            // Remaining within-band variance after the linear density correction.
+            var residual = simd_double3x3()
+            for (a, w) in samples {
+                let r = a * a - a * m
+                for c in 0..<3 { residual[c] += (w / norm) * (r[c] * r[c]) }
+            }
+            let q = j.inverse * residual
+            for c in 0..<3 {
+                receiver.quadratic[index][c] = SIMD3<Float>(q[c] * (0.5 * log(10.0)))
+                receiver.grid[index][c] = SIMD3<Float>(m[c])
+                if index == 21 {
+                    receiver.absorption[c] = j[c][c] > 0 ? second[c][c] / j[c][c] : 0
+                }
+            }
+        }
+        return receiver
+    }
+
     internal func applyGrainGPU(
         texA: inout MTLTexture,
         texB: inout MTLTexture,
@@ -13,6 +73,7 @@ extension MetalEngine {
         isPositive: Bool,
         pixelSizeUM: Double,
         seedSalt: UInt32,
+        receiver: GrainReceiver = GrainReceiver(),
         useDyeCloudPreviewProxy: Bool = false,
         width: Int,
         height: Int,
@@ -32,6 +93,7 @@ extension MetalEngine {
                 isPositive: isPositive,
                 pixelSizeUM: pixelSizeUM,
                 seedSalt: seedSalt,
+                receiver: receiver,
                 width: width,
                 height: height,
                 batch: batch
@@ -48,6 +110,7 @@ extension MetalEngine {
                 isPositive: isPositive,
                 pixelSizeUM: pixelSizeUM,
                 seedSalt: seedSalt,
+                receiver: receiver,
                 width: width,
                 height: height,
                 format: format,
@@ -74,6 +137,7 @@ extension MetalEngine {
         isPositive: Bool,
         pixelSizeUM: Double,
         seedSalt: UInt32,
+        receiver: GrainReceiver = GrainReceiver(),
         sizeSigmaLnR: Double = DyeCloudGranularityCalibration.defaultCloudSizeSigmaLnR,
         width: Int,
         height: Int,
@@ -348,15 +412,21 @@ extension MetalEngine {
 
         try batch.begin(.grainBlend)
         let tailLPx = max(DyeCloudGranularityCalibration.defaultSpatialDirTailUM / pixelSizeUM, 1e-6)
-        let transShiftLUT = DyeCloudGranularityCalibration.buildExactTransmittanceShiftLUT(
-            calibration: calibration,
-            layerCellUM: layerCellUM,
-            pixelSizeUM: pixelSizeUM,
-            cutoffSigmas: cutoffSigmas,
-            sizeSigmaLnR: sizeSigmaLnR,
-            sizeMinMult: sizeMinMult,
-            sizeMaxMult: sizeMaxMult
-        )
+        let key = ShiftKey(layers: calibration.layers, cells: layerCellUM, pitch: pixelSizeUM,
+                           size: sizeSigmaLnR, cutoffSigmas: cutoffSigmas,
+                           sizeMinMult: sizeMinMult, sizeMaxMult: sizeMaxMult, absorption: receiver.absorption)
+        let transShiftLUT: [SIMD4<Float>]
+        if let cached = lock.withLock({ shiftCache }), cached.0 == key {
+            transShiftLUT = cached.1
+        } else {
+            transShiftLUT = DyeCloudGranularityCalibration.buildExactTransmittanceShiftLUT(
+                calibration: calibration, absorption: receiver.absorption,
+                layerCellUM: layerCellUM, pixelSizeUM: pixelSizeUM,
+                cutoffSigmas: cutoffSigmas, sizeSigmaLnR: sizeSigmaLnR,
+                sizeMinMult: sizeMinMult, sizeMaxMult: sizeMaxMult
+            )
+            lock.withLock { shiftCache = (key, transShiftLUT) }
+        }
         let shiftInvMaxD = Float(Double(transShiftLUT.count - 1) / DyeCloudGranularityCalibration.transmittanceShiftMaxD)
         var dirParams = DyeCloudSpatialDirParamsGPU(
             gamma: dirGammaF,
@@ -424,6 +494,8 @@ extension MetalEngine {
                 enc.setTexture(texDirExp, index: 3)
                 enc.setTexture(dstOut, index: 4)
                 enc.setBytes(&dirParams, length: MemoryLayout<DyeCloudSpatialDirParamsGPU>.stride, index: 0)
+                enc.setBytes(receiver.grid, length: receiver.grid.count * MemoryLayout<simd_float3x3>.stride, index: 2)
+                enc.setBytes(receiver.quadratic, length: receiver.quadratic.count * MemoryLayout<simd_float3x3>.stride, index: 3)
                 enc.setBytes(transShiftLUT, length: transShiftLUT.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 dispatch2D(enc, pipeline: dirPso, width: width, height: height)
             }
@@ -460,6 +532,8 @@ extension MetalEngine {
                 enc.setTexture(texGaussExp, index: 3)
                 enc.setTexture(dstOut, index: 4)
                 enc.setBytes(&dirParams, length: MemoryLayout<DyeCloudSpatialDirParamsGPU>.stride, index: 0)
+                enc.setBytes(receiver.grid, length: receiver.grid.count * MemoryLayout<simd_float3x3>.stride, index: 2)
+                enc.setBytes(receiver.quadratic, length: receiver.quadratic.count * MemoryLayout<simd_float3x3>.stride, index: 3)
                 enc.setBytes(transShiftLUT, length: transShiftLUT.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 dispatch2D(enc, pipeline: tailPso, width: width, height: height)
             }
@@ -481,6 +555,7 @@ extension MetalEngine {
         isPositive: Bool,
         pixelSizeUM: Double,
         seedSalt: UInt32,
+        receiver: GrainReceiver = GrainReceiver(),
         width: Int,
         height: Int,
         batch: CommandBatch
@@ -504,6 +579,8 @@ extension MetalEngine {
             enc.setComputePipelineState(pso)
             enc.setTexture(src, index: 0)
             enc.setTexture(dst, index: 1)
+            enc.setBytes(receiver.grid, length: receiver.grid.count * MemoryLayout<simd_float3x3>.stride, index: 1)
+            enc.setBytes(receiver.quadratic, length: receiver.quadratic.count * MemoryLayout<simd_float3x3>.stride, index: 2)
             enc.setBytes(&proxyParams, length: MemoryLayout<DyeCloudPreviewProxyParamsGPU>.stride, index: 0)
             dispatch2D(enc, pipeline: pso, width: width, height: height)
         }
@@ -552,6 +629,7 @@ extension MetalEngine {
         profile: Profile,
         grain: GrainParams,
         dirCouplers: DirCouplersParams? = nil,
+        receiver: GrainReceiver = GrainReceiver(),
         densityLevel: Float,
         pixelSizeUM: Double,
         width: Int,
@@ -586,6 +664,7 @@ extension MetalEngine {
                 isPositive: profile.isPositive,
                 pixelSizeUM: pixelSizeUM,
                 seedSalt: seedSalt,
+                receiver: receiver,
                 sizeSigmaLnR: sizeSigmaLnR,
                 width: width,
                 height: height,
@@ -670,6 +749,7 @@ extension MetalEngine {
         profile: Profile,
         grain: GrainParams,
         dirCouplers: DirCouplersParams? = nil,
+        receiver: GrainReceiver = GrainReceiver(),
         densityLevel: Float,
         pixelSizeUM: Double,
         width: Int,
@@ -699,6 +779,7 @@ extension MetalEngine {
                 isPositive: profile.isPositive,
                 pixelSizeUM: pixelSizeUM,
                 seedSalt: seedSalt,
+                receiver: receiver,
                 width: width,
                 height: height,
                 batch: batch

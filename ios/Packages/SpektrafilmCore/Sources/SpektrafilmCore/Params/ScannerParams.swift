@@ -32,6 +32,21 @@ public struct ScannerProfileSpec: Sendable {
     // Unmixed and balanced channels use linear sRGB/D65 (the NR and USM luminance basis).
     static let workingColorSpace = "sRGB"
 
+    func usesLabColor(film: Profile) -> Bool {
+        !film.isPositive && !film.isBW && (model == .sp3000 || model == .hs1800)
+    }
+
+    static let labDMaxScale = 1.548543838890975
+    // Buffer order: linear mixing (A), then log-domain mixing (B).
+    static let labRows: [SIMD3<Double>] = [
+        SIMD3(1.210729840871076, -0.17397059859968117, -0.036759242271394967),
+        SIMD3(-0.06135606403030422, 0.861344212247172, 0.20001185178313233),
+        SIMD3(0.016759146296913618, -0.1638154414515873, 1.1470562951546737),
+        SIMD3(0.8786550170900356, 0.11836599612946476, 0.002978986780499706),
+        SIMD3(0.3379498929114772, 0.6287101263347514, 0.0333399807537714),
+        SIMD3(0.10837054440327415, 0.4760416582423758, 0.41558779735435003)
+    ]
+
     public let model: ScannerModel
     public let nativePitch135UM: Double
     public let isCircularAperture: Bool

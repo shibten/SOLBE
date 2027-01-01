@@ -1,3 +1,10 @@
+SOLBE 1.1.0 — 2027-01-01
+
+Updated color negative direct scans on the SP-3000 and HS-1800 to match lab scan colors more closely by applying two three-channel color-mixing stages, one linear and one logarithmic. The coefficients are estimated from published lab scan samples and scans with color charts, prioritizing daylight outdoor photos, and are shared across all color negative stocks and both scanners. Gray stays neutral and brightness and gradation are unchanged, though colors differ from 1.0.5 even with the same settings and equal Y / M adjustments produce smaller color shifts. Flextight X5, drum scans, reversal stocks, black-and-white stocks, and paper prints are unchanged.
+Fixed a bug where grain rendering shifted export colors away from the preview on smaller film formats. The grain pass now preserves the mean transmitted light in each receiving color band.
+Updated the depth layer progress display during export to show the layer number and the split-region number separately, such as layer 12/35 with region 2/4. Processing is unchanged.
+Previously imported .aar files continue to work.
+
 SOLBE 1.0.5 — 2027-01-01
 
 Updated negative direct-scan inversion from a fixed 0.62 gamma to per-stock, per-scanner red, green, and blue gamma values derived from the slope of standard-developed gray read through each scanner's spectral bands using each stock's characteristic curves and dye data. Gray color shifts across brightness levels are reduced, and negative direct scans look different from 1.0.4 even with the same settings; reversal direct scans and paper prints keep the same default look.

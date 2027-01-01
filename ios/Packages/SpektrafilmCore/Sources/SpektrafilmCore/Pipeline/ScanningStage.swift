@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // Compose aperture integration and reconstruction into one sparse filter per axis.
 // The native frame spans the same field as the output. Only the sample count is rounded.
@@ -178,6 +179,31 @@ public final class ScanningStage {
         return rgb
     }
 
+    static func balanceScan(
+        _ v: SIMD3<Double>, tone: (gamma: Double, dMax: Double, strength: Double),
+        scale: Double, offset: Double, labColor: Bool
+    ) -> SIMD3<Double> {
+        let f0 = ScannerAutoBalance.applyToneCurve(v, gamma: tone.gamma, dMax: tone.dMax, strength: tone.strength)
+        let original = (f0 * scale + offset).clamped(lowerBound: .zero, upperBound: .init(repeating: 16))
+        guard labColor else { return original }
+
+        let luma = SIMD3(0.2126, 0.7152, 0.0722)
+        let y = dot(original, luma)
+        let m = ScannerProfileSpec.labRows
+        let u = log10(simd_max(v, SIMD3(repeating: 1e-6)) / 0.184)
+        let t = pow(SIMD3(repeating: 10.0), SIMD3(dot(m[3], u), dot(m[4], u), dot(m[5], u)))
+        let w = 0.184 * simd_max(SIMD3(dot(m[0], t), dot(m[1], t), dot(m[2], t)), SIMD3(repeating: 1e-7))
+        var f = ScannerAutoBalance.applyToneCurve(w, gamma: tone.gamma,
+            dMax: tone.dMax * ScannerProfileSpec.labDMaxScale, strength: tone.strength)
+        f *= dot(f0, luma) / max(dot(f, luma), 1e-9)
+        var c = (f - dot(f, luma)) * max(scale, 0)
+        let d = -c.min() / max(y, 1e-9)
+        if d > 0.8 {
+            c *= (0.8 + 0.2 * (1 - exp(-(d - 0.8) / 0.2))) / d
+        }
+        return (y + c).clamped(lowerBound: .zero, upperBound: .init(repeating: 16))
+    }
+
     private func digitalScan(_ densityChannels: DoubleImage) -> DoubleImage {
         let spec = ScannerProfileSpec.spec(for: scanner.scannerModel)
         let wls = SpectralTables.shared.wavelengths
@@ -309,6 +335,7 @@ public final class ScanningStage {
                 enlarger: $0.enlarger, spec: spec, invGamma: invGamma, isPositive: film.isPositive
             )
         } ?? SIMD3<Double>(repeating: 1.0)
+        let labColor = spec.usesLabColor(film: film)
         var balanced = [Double](repeating: 0.0, count: n * 3)
         for p in 0..<n {
             let b = p * 3
@@ -325,12 +352,11 @@ public final class ScanningStage {
                 max(u.z * bal.gain.z + bal.offset.z, 0.0)
             )
             rgb *= colorGain
-            if !film.isPositive && tone.gamma > 0.0 && tone.strength > 0.0 {
-                rgb = ScannerAutoBalance.applyToneCurve(rgb, gamma: tone.gamma, dMax: tone.dMax, strength: tone.strength)
-            }
-            balanced[b] = min(max(rgb.x * bwAdjusted.scaleM + bwAdjusted.offsetQ, 0.0), 16.0)
-            balanced[b + 1] = min(max(rgb.y * bwAdjusted.scaleM + bwAdjusted.offsetQ, 0.0), 16.0)
-            balanced[b + 2] = min(max(rgb.z * bwAdjusted.scaleM + bwAdjusted.offsetQ, 0.0), 16.0)
+            let result = Self.balanceScan(rgb, tone: tone, scale: bwAdjusted.scaleM,
+                                          offset: bwAdjusted.offsetQ, labColor: labColor)
+            balanced[b] = result.x
+            balanced[b + 1] = result.y
+            balanced[b + 2] = result.z
         }
         var out = DoubleImage(width: imgT.width, height: imgT.height, channels: 3, data: balanced)
 

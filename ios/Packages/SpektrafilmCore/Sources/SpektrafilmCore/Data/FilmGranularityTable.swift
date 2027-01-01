@@ -1809,17 +1809,14 @@ public enum DyeCloudGranularityCalibration {
         return 0.5 * (lo + hi)
     }
 
-    public static let transmittanceShiftLUTCount: Int = 65
+    public static let transmittanceShiftLUTCount: Int = 241
     public static let transmittanceShiftMaxD: Double = 3.2
 
-    /// Builds a 65-knot per-channel 1D LUT of the exact transmittance-preserving density shift
-    /// `Δ(D_0) = log10(E[10^(-δ_out(D_0))])` so that `-log10(E[10^(-(D_0 + δ_out + Δ))]) = D_0`.
-    /// - Explicit dye-cloud layers (`pixelSizeUM <= 6·σ_l`) evaluate the exact cell-independent
-    ///   cumulant generating function (Bernoulli + uniform cell position + truncated lognormal size)
-    ///   with spatial DIR amplitude scaling `√m_dir`, capturing all higher cumulants (skewness/kurtosis).
-    /// - Gaussian-limit layers (`pixelSizeUM > 6·σ_l`) evaluate the exact Gaussian CGF `(ln(10)/2)·Var`.
+    /// Normalized log moment at the receiving dye absorption. Explicit layers integrate
+    /// packed sites and expand the short-range DIR contribution through fourth order.
     public static func buildExactTransmittanceShiftLUT(
         calibration: Result,
+        absorption: SIMD3<Double> = .one,
         layerCellUM: [Double],
         pixelSizeUM: Double,
         cutoffSigmas: Double = defaultCutoffSigmas,
@@ -1833,37 +1830,20 @@ public enum DyeCloudGranularityCalibration {
         guard pixelSizeUM > 1e-6 else { return lut }
 
         let beta = log(10.0)
-        let invBeta = 1.0 / beta
         let dirGamma = defaultSpatialDirGamma
         let binomResidual = defaultBinomialResidual
         let invErfCutoff = 0.5 / erf(cutoffSigmas / sqrt(2.0))
         let invPixelArea = 1.0 / max(pixelSizeUM * pixelSizeUM, 1e-12)
 
-        // 5-point Gauss-Hermite nodes/weights for standard normal Z ~ N(0, 1)
-        let ghZ: [Double] = [
-            -2.8569700138728056,
-            -1.3556261799742659,
-             0.0,
-             1.3556261799742659,
-             2.8569700138728056
-        ]
-        let ghW: [Double] = [
-            0.011257411327720689,
-            0.22207592200561264,
-            0.5333333333333333,
-            0.22207592200561264,
-            0.011257411327720689
-        ]
-        let hasSizeDist = sizeSigmaLnR > 1e-9
-        let halfVarLnR = 0.5 * sizeSigmaLnR * sizeSigmaLnR
-        let sNodes: [Double] = hasSizeDist
-            ? ghZ.map { min(max(exp(sizeSigmaLnR * $0 - halfVarLnR), sizeMinMult), sizeMaxMult) }
-            : [1.0]
-        let sWeights: [Double] = hasSizeDist ? ghW : [1.0]
-
-        // 3×3 midpoint quadrature inside each crystal cell
-        let u1D: [Double] = [1.0 / 6.0, 0.5, 5.0 / 6.0]
-        let invNQuad = 1.0 / 9.0
+        let sizes = (0..<64).map { i -> (Double, Double) in
+            let z = (Double(i) + 0.5) * (10.0 / 64) - 5
+            let r = exp(sizeSigmaLnR * (z - 0.5 * sizeSigmaLnR))
+            return (min(max(r, sizeMinMult), sizeMaxMult), exp(-0.5 * z * z))
+        }
+        let norm = sizes.reduce(0) { $0 + $1.1 }
+        // Gauss-Legendre quadrature on a cell centred at zero.
+        let nodes = [0.0, -0.2692346551, 0.2692346551, -0.453089923, 0.453089923]
+        let weights = [0.2844444444, 0.2393143352, 0.2393143352, 0.1184634425, 0.1184634425]
 
         var accum = [[Double]](repeating: [Double](repeating: 0.0, count: count), count: 3)
 
@@ -1874,6 +1854,7 @@ public enum DyeCloudGranularityCalibration {
             let cellUM = layerCellUM[min(sl, layerCellUM.count - 1)]
 
             for ch in 0..<3 {
+                guard absorption[ch].isFinite, absorption[ch] > 0 else { continue }
                 let s = sigmaRGB[ch]
                 let capLo = layerCal.capLo[ch]
                 let capWidth = max(layerCal.capWidth[ch], 1e-6)
@@ -1899,89 +1880,73 @@ public enum DyeCloudGranularityCalibration {
                     let nCrystals = Double(min(max(Int(layerCal.cellLambda[ch].rounded()), 1), 48))
                     guard eventMass > 0.0, s > 1e-6, cellUM > 1e-6 else { continue }
 
-                    let maxS = hasSizeDist ? max(sizeMaxMult, 1.0) : 1.0
-                    let searchRad = cutoffSigmas * s * maxS
-                    let bxMin = Int(floor((0.0 - searchRad) / cellUM))
-                    let bxMax = Int(floor((pixelSizeUM + searchRad) / cellUM))
-                    let byMin = bxMin
-                    let byMax = bxMax
-
-                    // Precompute cell quadrature footprints once per (layer, channel).
-                    // Each entry stores (meanA, samples: [(weight, a)]) for one non-zero cell.
-                    struct CellFootprint {
-                        let meanA: Double
-                        let samples: [(w: Double, a: Double)]
-                    }
-                    var cells: [CellFootprint] = []
-                    cells.reserveCapacity((bxMax - bxMin + 1) * (byMax - byMin + 1))
-
-                    for by in byMin...byMax {
-                        for bx in bxMin...bxMax {
-                            var samples: [(w: Double, a: Double)] = []
-                            samples.reserveCapacity(sNodes.count * 9)
-                            var meanA = 0.0
-                            var anyNonZero = false
-                            for (si, sMult) in sNodes.enumerated() {
-                                let wS = sWeights[si] * invNQuad
-                                let sigK = s * sMult
-                                let cutK = cutoffSigmas * sigK
-                                let invSqrt2SigK = 0.7071067811865475 / max(sigK, 1e-6)
-                                let massScale = eventMass * (sMult * sMult) * invPixelArea
-                                for uy in u1D {
-                                    let ey = (Double(by) + uy) * cellUM
-                                    let ay0 = max(0.0 - ey, -cutK)
-                                    let ay1 = min(pixelSizeUM - ey, cutK)
-                                    let iy: Double
-                                    if ay1 > ay0 {
-                                        iy = (erf(ay1 * invSqrt2SigK) - erf(ay0 * invSqrt2SigK)) * invErfCutoff
-                                    } else {
-                                        iy = 0.0
+                    let fir = spatialDirGaussianPixelWeights(pixelSizeUM: pixelSizeUM)
+                    let radius = 3.5 * hypot(defaultSpatialDirSigmaUM, s) + pixelSizeUM
+                    let extent = Int(ceil(radius / cellUM))
+                    let k = beta * absorption[ch]
+                    var phaseMean = [Double](repeating: 0, count: count)
+                    // Each axis stores the pixel integral and the same integral after spatial DIR blur.
+                    func axis(_ phase: Double) -> [[SIMD2<Double>]] {
+                        (-extent...extent).map { cell in
+                            var samples = [SIMD2<Double>]()
+                            for (r, _) in sizes {
+                                let sigma = s * r
+                                let cut = cutoffSigmas * sigma
+                                let inv = 1 / (sqrt(2.0) * sigma)
+                                for node in nodes {
+                                    let d = (Double(cell) + phase + node) * cellUM
+                                    var pair = SIMD2<Double>.zero
+                                    for tap in -fir.radius...fir.radius {
+                                        let x = d - Double(tap) * pixelSizeUM
+                                        let lo = max(x - pixelSizeUM / 2, -cut)
+                                        let hi = min(x + pixelSizeUM / 2, cut)
+                                        if lo >= hi { continue }
+                                        let v = (erf(hi * inv) - erf(lo * inv)) * invErfCutoff
+                                        if tap == 0 { pair.x = v }
+                                        pair.y += v * Double(fir.weights[tap + fir.radius])
                                     }
-                                    for ux in u1D {
-                                        let ex = (Double(bx) + ux) * cellUM
-                                        let ax0 = max(0.0 - ex, -cutK)
-                                        let ax1 = min(pixelSizeUM - ex, cutK)
-                                        let a: Double
-                                        if iy > 0.0 && ax1 > ax0 {
-                                            let ix = (erf(ax1 * invSqrt2SigK) - erf(ax0 * invSqrt2SigK)) * invErfCutoff
-                                            a = massScale * ix * iy
-                                        } else {
-                                            a = 0.0
-                                        }
-                                        if a > 1e-12 { anyNonZero = true }
-                                        meanA += wS * a
-                                        samples.append((w: wS, a: a))
-                                    }
+                                    samples.append(pair)
                                 }
                             }
-                            if anyNonZero {
-                                cells.append(CellFootprint(meanA: meanA, samples: samples))
-                            }
+                            return samples
                         }
                     }
-
-                    for ki in 0..<count {
-                        let dVal = maxD * Double(ki) / Double(count - 1)
-                        let prob = min(max((dVal - capLo) / capWidth, 0.0), 1.0)
-                        guard prob > 0.0 else { continue }
-                        let gD = dirGamma * dVal
-                        let alpha = gD / (1.0 + gD)
-                        let mDir = max(0.0, 1.0 - 2.0 * c1 * alpha + c2 * alpha * alpha)
-                        let dirScale = sqrt(mDir)
-                        guard dirScale > 1e-6 else { continue }
-                        let betaEff = beta * dirScale
-
-                        var cgfSum = 0.0
-                        for cell in cells {
-                            var meanExp = 0.0
-                            for smp in cell.samples {
-                                meanExp += smp.w * exp(-betaEff * smp.a)
+                    let axes = [axis(0.125), axis(0.375)]
+                    // Reflection and axis exchange reduce 4×4 phases to three pairs.
+                    for (px, py, weight) in [(0, 0, 0.25), (0, 1, 0.5), (1, 1, 0.25)] {
+                        var logs = [Double](repeating: 0, count: count)
+                        for x in axes[px] {
+                            for y in axes[py] {
+                                var mean = SIMD2<Double>.zero
+                                var loss = 0.0
+                                var moments = SIMD4<Double>.zero
+                                for (si, size) in sizes.enumerated() {
+                                    let mass = k * eventMass * size.0 * size.0 * invPixelArea
+                                    for i in nodes.indices {
+                                        let u = x[si * nodes.count + i] * mass
+                                        for j in nodes.indices {
+                                            let v = u * y[si * nodes.count + j]
+                                            let q = size.1 / norm * weights[i] * weights[j]
+                                            let t = exp(-v.x)
+                                            mean += q * v
+                                            loss += q * (1 - t)
+                                            let b = v.y
+                                            moments += (q * t * b) * SIMD4(1, b / 2, b*b / 6, b*b*b / 24)
+                                        }
+                                    }
+                                }
+                                for i in 0..<count {
+                                    let d = maxD * Double(i) / Double(count - 1)
+                                    let p = min(max((d - capLo) / capWidth, 0), 1)
+                                    let h = (1 - defaultSpatialDirTailWeight) * dirGamma * d / (1 + dirGamma * d)
+                                    let deficit = loss - h * (moments.x + h * (moments.y + h * (moments.z + h * moments.w)))
+                                    logs[i] += nCrystals * (p * (mean.x - h * mean.y) + log1p(-p * deficit))
+                                }
                             }
-                            let mgf = max(1.0 - prob + prob * meanExp, 1e-30)
-                            cgfSum += betaEff * prob * cell.meanA + log(mgf)
                         }
-                        accum[ch][ki] += max(nCrystals * cgfSum * invBeta, 0.0)
+                        for i in 0..<count { phaseMean[i] += weight * exp(logs[i]) }
                     }
+                    for i in 0..<count { accum[ch][i] += log(phaseMean[i]) / (k * absorption[ch]) }
                 }
             }
         }

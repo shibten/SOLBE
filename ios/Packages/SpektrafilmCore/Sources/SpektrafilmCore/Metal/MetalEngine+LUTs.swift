@@ -177,8 +177,11 @@ extension MetalEngine {
         logRawBlack: DoubleImage?,
         logRawWhite: DoubleImage?
     ) {
-        let dataMin = -params.filmRender.grain.densityMin
-        let dataMax = NanMath.nanMaxAxis0(params.film.data.densityCurves)
+        let lower = -params.filmRender.grain.densityMin
+        let upper = NanMath.nanMaxAxis0(params.film.data.densityCurves)
+        let pad = (upper - lower) * 0.5
+        let dataMin = lower - pad
+        let dataMax = upper + pad
 
         let key = [
             "steps:\(steps)",
@@ -253,7 +256,7 @@ extension MetalEngine {
                 -params.filmRender.grain.densityMin.z,
             ]
         )
-        let filmWhite = DoubleImage(width: 1, height: 1, channels: 3, data: [dataMax.x, dataMax.y, dataMax.z])
+        let filmWhite = DoubleImage(width: 1, height: 1, channels: 3, data: [upper.x, upper.y, upper.z])
         let lrBlack = evaluateEnlargerSpectralCPU(filmBlack, setup: setup)
         let lrWhite = evaluateEnlargerSpectralCPU(filmWhite, setup: setup)
         colorRefService.logRawPrintBlack = lrBlack
@@ -263,7 +266,7 @@ extension MetalEngine {
         // Bake N^3 enlarger 3D LUT directly on GPU (< 1ms)
         let tex = try buildSpectralLUT3DOnGPU(
             kernelName: "build_enlarger_3d_lut_kernel",
-            steps: steps,
+            steps: 2 * steps - 1,
             dataMin: dataMin,
             dataMax: dataMax,
             channelDensity: setup.channelDensity,
@@ -301,8 +304,11 @@ extension MetalEngine {
         let dataMin: SIMD3<Double>
         let dataMax: SIMD3<Double>
         if params.io.scanFilm {
-            dataMin = -params.filmRender.grain.densityMin
-            dataMax = NanMath.nanMaxAxis0(params.film.data.densityCurves)
+            let lower = -params.filmRender.grain.densityMin
+            let upper = NanMath.nanMaxAxis0(params.film.data.densityCurves)
+            let pad = (upper - lower) * 0.5
+            dataMin = lower - pad
+            dataMax = upper + pad
         } else {
             dataMin = NanMath.nanMinAxis0(params.print.data.densityCurves)
             dataMax = NanMath.nanMaxAxis0(params.print.data.densityCurves)
@@ -383,7 +389,7 @@ extension MetalEngine {
             }
             tex = try buildSpectralLUT3DOnGPU(
                 kernelName: "build_scanner_3d_lut_kernel",
-                steps: steps,
+                steps: isDigitalScan ? 2 * steps - 1 : steps,
                 dataMin: dataMin,
                 dataMax: dataMax,
                 channelDensity: scanProfile.data.channelDensity,

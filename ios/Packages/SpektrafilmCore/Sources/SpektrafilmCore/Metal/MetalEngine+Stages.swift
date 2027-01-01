@@ -340,6 +340,7 @@ extension MetalEngine {
                 isPositive: params.film.isPositive,
                 pixelSizeUM: pixelSizeUM,
                 seedSalt: grainSeedSalt,
+                receiver: grainReceiver(params),
                 useDyeCloudPreviewProxy: params.settings.useDyeCloudPreviewProxy,
                 width: width,
                 height: height,
@@ -649,6 +650,7 @@ extension MetalEngine {
 
             let nrSigmaPx = params.scanner.chromaNRSigmaUM / max(pixelSizeUM, 1e-6)
             let hasNR = params.scanner.chromaNREnabled && params.scanner.chromaNRAmount > 0.0 && nrSigmaPx > 0.1
+            let labColor = spec.usesLabColor(film: params.film)
             var invParams = DigitalScanInvertParamsGPU(
                 baseDensity: SIMD3<Float>(Float(bdVec.x), Float(bdVec.y), Float(bdVec.z)),
                 unmixRow0: SIMD3<Float>(Float(spec.fixedUnmixingRow0.x), Float(spec.fixedUnmixingRow0.y), Float(spec.fixedUnmixingRow0.z)),
@@ -665,15 +667,16 @@ extension MetalEngine {
                 toneStrength: Float(tone.strength),
                 bwScaleM: Float(bwAdjusted.scaleM),
                 bwOffsetQ: Float(bwAdjusted.offsetQ),
-                isPositive: params.film.isPositive ? 1 : 0
+                isPositive: params.film.isPositive ? 1 : 0,
+                labDMaxScale: labColor ? Float(ScannerProfileSpec.labDMaxScale) : 0
             )
             let invPso = try pipeline(named: "digital_scan_invert_balance_kernel")
             let invSrc = texA
             let invDst = texB
-            let slideRows = spec.slideRows.map { SIMD3<Float>($0) }
+            let rows = (labColor ? ScannerProfileSpec.labRows : spec.slideRows).map { SIMD3<Float>($0) }
             try batch.encodeCompute { enc in
                 enc.setComputePipelineState(invPso)
-                slideRows.withUnsafeBytes { bytes in
+                rows.withUnsafeBytes { bytes in
                     enc.setBytes(bytes.baseAddress!, length: bytes.count, index: 1)
                 }
                 enc.setTexture(invSrc, index: 0)

@@ -211,12 +211,14 @@ extension EditorViewModel {
                 durationSession?.updateStageProgress(0.20 + 0.72 * fraction)
                 reportProgress(0.57 + 0.16 * fraction,
                                String(localized: "Lens: blurring with the lens PSF (\(Int((fraction * 100).rounded()))%)…"))
-            case .renderingDepthLayer(let index, let count):
+            case .renderingDepthLayer(let layer, let layerCount, let tile, let tileCount):
                 memorySampler?.markStage("Layered", category: .layered)
-                let frac = Double(index) / Double(max(count, 1))
+                let frac = Double(tile * layerCount + layer) / Double(max(tileCount * layerCount, 1))
                 durationSession?.updateStageProgress(0.22 + 0.70 * frac)
                 reportProgress(0.57 + 0.16 * frac,
-                               String(localized: "Lens: scattering depth layer \(index + 1)/\(count)…"))
+                               tileCount > 1
+                                   ? String(localized: "Lens: scattering depth layer \(layer + 1)/\(layerCount) (area \(tile + 1)/\(tileCount))…")
+                                   : String(localized: "Lens: scattering depth layer \(layer + 1)/\(layerCount)…"))
             case .opticalEffects:
                 durationSession?.updateStageProgress(0.94)
                 reportProgress(0.73, String(localized: "Lens: veiling glare and distortion…"))
