@@ -743,12 +743,6 @@ public enum ProRAWDecoder {
         if let tint = params.tint {
             filter.neutralTint = Float(tint)
         }
-        if purpose != .depth && filter.isLuminanceNoiseReductionSupported {
-            filter.luminanceNoiseReductionAmount = Float(params.noiseReduction)
-        }
-        if purpose != .depth && filter.isColorNoiseReductionSupported {
-            filter.colorNoiseReductionAmount = Float(params.noiseReduction)
-        }
 
         let (resolvedNativeW, resolvedNativeH) = rawNativeDimensions(filter: filter, metadata: metadata)
 
@@ -767,6 +761,14 @@ public enum ProRAWDecoder {
 
         func outputForCurrentDecoder() -> CIImage? {
             // Support may change when falling back to a different decoder version.
+            if purpose != .depth {
+                if filter.isLuminanceNoiseReductionSupported {
+                    filter.luminanceNoiseReductionAmount = Float(params.luminanceNoiseReduction)
+                }
+                if filter.isColorNoiseReductionSupported {
+                    filter.colorNoiseReductionAmount = Float(params.colorNoiseReduction)
+                }
+            }
             if purpose == .render {
                 if filter.isSharpnessSupported { filter.sharpnessAmount = 0 }
                 if filter.isDetailSupported { filter.detailAmount = 0 }

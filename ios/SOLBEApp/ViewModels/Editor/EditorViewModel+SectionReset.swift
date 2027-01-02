@@ -33,7 +33,8 @@ extension EditorViewModel {
         return proRAWParams.localToneMapAmount != def.localToneMapAmount
             || proRAWParams.saturation != def.saturation
             || proRAWParams.vibrance != def.vibrance
-            || proRAWParams.noiseReduction != def.noiseReduction
+            || proRAWParams.colorNoiseReduction != def.colorNoiseReduction
+            || proRAWParams.luminanceNoiseReduction != def.luminanceNoiseReduction
             || proRAWParams.hasHiddenRAWChanges(from: def)
     }
 
@@ -49,7 +50,8 @@ extension EditorViewModel {
         params.camera.autoExposureMethod = CameraParams().autoExposureMethod
         let def = activeProRAWDefaults
         var updated = activeProRAWParams
-        updated.noiseReduction = def.noiseReduction
+        updated.colorNoiseReduction = def.colorNoiseReduction
+        updated.luminanceNoiseReduction = def.luminanceNoiseReduction
         updated.isGamutMappingEnabled = def.isGamutMappingEnabled
         updated.localToneMapAmount = def.localToneMapAmount
         updated.boostAmount = def.boostAmount

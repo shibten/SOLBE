@@ -53,19 +53,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SOLBE needs permission to import ProRAW DNGs and photos from your Photo Library."
+            "value": "SOLBE needs Full Access to open the RAW data in your photos. Without it, some photos open as JPEG."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "写真ライブラリから ProRAW（DNG）や写真を読み込むために使用します。"
+            "value": "写真の RAW を読み込むには「フルアクセス」が必要です。許可しない場合、JPEG で読み込まれることがあります。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "SOLBE 需要权限以从你的照片图库导入 ProRAW DNG 和照片。"
+            "value": "要读取照片中的 RAW，需要允许“完全访问”。如不允许，部分照片会以 JPEG 读取。"
           }
         }
       }

@@ -132,7 +132,8 @@ final class LookPresetTests: XCTestCase {
         let p = try ParamsBuilder.createParams()
         let source = ProRAWDecodeParams(localToneMapAmount: 0.2, boostAmount: 0.3, boostShadowAmount: 0.4,
                                         exposureEV: 1.25, saturation: 1.2, vibrance: 0.1, isGamutMappingEnabled: true,
-                                        noiseReduction: 0.7, decoderVersion: "8.dng", extendedDynamicRangeAmount: 1.4)
+                                        luminanceNoiseReduction: 0.7, colorNoiseReduction: 0.3, decoderVersion: "8.dng",
+                                        extendedDynamicRangeAmount: 1.4)
         let raw = RAWLook(source, autoExposure: false, initialFilmEV: 1)
         let original = LookPreset(name: "RAW", look: try PhotoLook.capture(p, raw: raw))
         let data = try JSONEncoder().encode(original)
@@ -161,6 +162,23 @@ final class LookPresetTests: XCTestCase {
         XCTAssertTrue(saved.hasName("  raw "))
         XCTAssertFalse(saved.hasName("Raw 2"))
         XCTAssertFalse(saved.look.matches(changed, isRAW: true))
+    }
+
+    func testNoiseReductionSavedBeforeSplit() throws {
+        let data = try JSONEncoder().encode(ProRAWDecodeParams(luminanceNoiseReduction: 0.4, colorNoiseReduction: 0.9))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["noiseReduction"] as? Double, 0.4)
+        json["colorNoiseReduction"] = nil
+        let old = try JSONDecoder().decode(ProRAWDecodeParams.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(old, ProRAWDecodeParams(luminanceNoiseReduction: 0.4, colorNoiseReduction: 0.4))
+
+        json["noiseReduction"] = 0.0
+        let untouched = try JSONDecoder().decode(ProRAWDecodeParams.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(untouched, ProRAWDecodeParams())
+        XCTAssertEqual(untouched.colorNoiseReduction, ProRAWDecodeParams.defaultColorNoiseReduction)
+
+        let zero = ProRAWDecodeParams(colorNoiseReduction: 0)
+        XCTAssertEqual(try JSONDecoder().decode(ProRAWDecodeParams.self, from: JSONEncoder().encode(zero)), zero)
     }
 
     func testCaptureTime() throws {

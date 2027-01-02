@@ -1,3 +1,11 @@
+SOLBE 1.2.3 — 2027-01-02
+
+Fixed a bug where selecting RAW+JPEG photos and some RAW-only photos in the photo picker opened the JPEG instead of the RAW. The first time you pick a photo whose RAW is not handed over directly, SOLBE requests Photo Library access once; Full Access is required to open the RAW, while denying access or picking photos outside Limited Access falls back to JPEG.
+Split RAW Noise Reduction into Color Noise Reduction and Luminance Noise Reduction, defaulting to 0.5 and 0 instead of 0 for both. Older presets saved at 0 adopt the new defaults, while presets above 0 apply that value to both sliders.
+Color Noise Reduction has no effect when decoding with RAW 9 because Apple's decoder does not support color noise reduction there. Bayer RAW exports typically use RAW 9, while previews and ProRAW typically use RAW 8.
+RAW photos decoded with RAW 8 have less color noise than in 1.2.2 under the same settings; set Color Noise Reduction to 0 to match 1.2.2. Non-RAW photos are unchanged.
+Previously imported .aar files continue to work.
+
 SOLBE 1.2.2 — 2027-01-02
 
 Reorganized adjustment controls to show primary controls by default and reveal the rest via Show All Adjustments in the Import menu (off by default). Hidden non-default settings stay active and show a notice with a reveal button in their tab.

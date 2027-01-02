@@ -1,6 +1,29 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Color Noise Reduction": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color Noise Reduction"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色ノイズ除去"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "彩色降噪"
+          }
+        }
+      }
+    },
     "Decoding RAW at full resolution…": {
       "extractionState": "manual",
       "localizations": {
@@ -20,6 +43,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在以完整分辨率解码 RAW…"
+          }
+        }
+      }
+    },
+    "Luminance Noise Reduction": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luminance Noise Reduction"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輝度ノイズ除去"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亮度降噪"
           }
         }
       }
@@ -7382,29 +7428,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "缺少镜头数据。请从“文件”导入名称以 lenspacks 开头的归档文件。"
-          }
-        }
-      }
-    },
-    "Noise Reduction": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noise Reduction"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ノイズリダクション"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "降噪"
           }
         }
       }

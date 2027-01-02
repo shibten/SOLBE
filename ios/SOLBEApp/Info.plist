@@ -58,7 +58,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>SOLBE needs permission to save film-simulated photos to your Photo Library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>SOLBE needs permission to import ProRAW DNGs and photos from your Photo Library.</string>
+	<string>SOLBE needs Full Access to open the RAW data in your photos. Without it, some photos open as JPEG.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

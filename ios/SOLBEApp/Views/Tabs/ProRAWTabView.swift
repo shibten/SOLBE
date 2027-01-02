@@ -142,8 +142,14 @@ struct ProRAWTabView: View {
                             }
                         }
                         DarkroomSlider(
-                            title: "Noise Reduction",
-                            value: $viewModel.proRAWParams.noiseReduction,
+                            title: "Color Noise Reduction",
+                            value: $viewModel.proRAWParams.colorNoiseReduction,
+                            range: 0.0...1.0,
+                            defaultValue: ProRAWDecodeParams.defaultColorNoiseReduction
+                        )
+                        DarkroomSlider(
+                            title: "Luminance Noise Reduction",
+                            value: $viewModel.proRAWParams.luminanceNoiseReduction,
                             range: 0.0...1.0,
                             defaultValue: 0.0
                         )

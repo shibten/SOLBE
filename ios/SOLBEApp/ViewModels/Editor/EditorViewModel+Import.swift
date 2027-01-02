@@ -84,9 +84,8 @@ extension EditorViewModel {
             }
         }
 
-        // RAW+JPEG/HEIC pairs (e.g. third-party camera apps) only expose the JPEG/HEIC to the picker;
-        // fetch the paired RAW resource from the library instead.
-        if !hasRawType, let identifier = item.itemIdentifier,
+        // The picker may expose only a JPEG/HEIC even for RAW-only photos. Check the library for the RAW.
+        if let identifier = item.itemIdentifier,
            let rawURL = await Self.fetchPairedRAW(localIdentifier: identifier) {
             await loadImage(from: .fileURL(rawURL), isSample: false, generation: generation)
             return
@@ -112,10 +111,14 @@ extension EditorViewModel {
         }
     }
 
-    /// Copies the RAW resource paired with a Photos asset (RAW+JPEG/HEIC) into staging, if there is one.
-    /// Does not prompt for full Photo Library access so standard `PhotosPicker` imports remain permission-free.
+    /// Copies the RAW resource of a Photos asset into staging, if there is one.
+    /// The picker may hand over only a JPEG/HEIC, for RAW+JPEG pairs and for some RAW-only photos, so this asks for
+    /// Photo Library access once. If access is refused the JPEG/HEIC is used.
     nonisolated static func fetchPairedRAW(localIdentifier: String) async -> URL? {
-        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if status == .notDetermined {
+            status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        }
         guard status == .authorized || status == .limited,
               let asset = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject
         else { return nil }
